@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Foothold">
+  <meta name="theme-color" content="#0b111a">
+  <title>Foothold</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/themes.css">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/hud.css">
+  <link rel="stylesheet" href="css/menus.css">
+</head>
+<body>
+  <div id="app">
+    <div id="rotate-prompt" class="overlay-screen hidden" role="dialog" aria-live="polite">
+      <div class="panel-card compact">
+        <div class="rotate-icon">↻</div>
+        <h2>Rotate Device</h2>
+        <p>Foothold plays in landscape on phone screens.</p>
+      </div>
+    </div>
+
+    <div id="error-screen" class="overlay-screen hidden" role="alert">
+      <div class="panel-card wide">
+        <h2>Content Validation Failed</h2>
+        <p>Fix the following definition errors before launching:</p>
+        <ul id="error-list"></ul>
+      </div>
+    </div>
+
+    <!-- Main Menu / Title -->
+    <section id="screen-title" class="screen">
+      <div class="title-backdrop"></div>
+      <div class="title-content">
+        <div class="colony-badge">COLONY SHIP MERIDIAN</div>
+        <h1>FOOTHOLD</h1>
+        <p class="subtitle">Establish orbital dominance across five hostile worlds.</p>
+        <div class="menu-stack">
+          <button id="btn-continue" class="btn btn-primary btn-large">Deploy to Orbit</button>
+          <button id="btn-settings-title" class="btn btn-secondary">Settings &amp; Save Data</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Orbit View -->
+    <section id="screen-orbit" class="screen hidden">
+      <header class="campaign-header">
+        <div class="header-left">
+          <button id="btn-orbit-title" class="btn btn-ghost">Title</button>
+          <h2>Orbit View</h2>
+        </div>
+        <div class="header-resources">
+          <span class="res-pill" title="Research Data">RD: <strong id="orbit-rd">0</strong></span>
+          <span class="res-pill" title="Total Stars">★ <strong id="orbit-stars">0</strong></span>
+        </div>
+        <div class="header-right">
+          <button id="btn-orbit-tech" class="btn btn-accent">Tech Tree</button>
+          <button id="btn-orbit-settings" class="btn btn-secondary">Settings</button>
+        </div>
+      </header>
+      <div class="orbit-stage">
+        <canvas id="orbit-canvas"></canvas>
+        <div id="planet-cards" class="planet-cards"></div>
+      </div>
+    </section>
+
+    <!-- Planet Map -->
+    <section id="screen-planet" class="screen hidden">
+      <header class="campaign-header">
+        <div class="header-left">
+          <button id="btn-planet-orbit" class="btn btn-ghost">← Orbit</button>
+          <h2 id="planet-title">Planet</h2>
+        </div>
+        <div class="header-resources">
+          <span class="res-pill">RD: <strong id="planet-rd">0</strong></span>
+          <span class="res-pill">★ <strong id="planet-stars">0</strong></span>
+        </div>
+        <div class="header-right">
+          <button id="btn-planet-tech" class="btn btn-accent">Tech Tree</button>
+          <button id="btn-planet-settings" class="btn btn-secondary">Settings</button>
+        </div>
+      </header>
+      <div class="planet-body">
+        <div class="planet-map-wrap">
+          <canvas id="planet-canvas"></canvas>
+          <div id="sector-nodes" class="sector-nodes"></div>
+        </div>
+        <aside id="sector-briefing" class="briefing-card">
+          <h3 id="brief-name">Select a Sector</h3>
+          <p id="brief-desc" class="muted">Tap a node on the surface map to inspect deployment parameters.</p>
+          <div id="brief-meta" class="brief-meta hidden">
+            <div class="star-row" id="brief-stars">☆☆☆</div>
+            <div class="stat-line"><span>Outpost Integrity</span><strong id="brief-integrity">20</strong></div>
+            <div class="stat-line"><span>Starting Credits</span><strong id="brief-credits">200</strong></div>
+            <div class="stat-line"><span>Waves</span><strong id="brief-waves">5</strong></div>
+            <div class="stat-line"><span>Research Reward</span><strong id="brief-reward">+15 RD</strong></div>
+
+            <div class="control-group">
+              <label for="select-difficulty">Difficulty</label>
+              <select id="select-difficulty" class="ui-select">
+                <option value="settler">Settler (0.8× HP, 1.25× Credits)</option>
+                <option value="pioneer" selected>Pioneer (Standard 1.0×)</option>
+                <option value="veteran">Veteran (1.3× HP, 0.9× Credits)</option>
+              </select>
+            </div>
+
+            <div id="modifier-group" class="control-group hidden">
+              <label for="select-modifier">Sector Modifier (3★ Unlocked)</label>
+              <select id="select-modifier" class="ui-select">
+                <option value="none">None (Standard Protocol)</option>
+                <option value="swift-swarm">Swift Swarm (+30% Speed, +25% Bounty)</option>
+                <option value="lean-colony">Lean Colony (No Selling, +20% RD)</option>
+              </select>
+            </div>
+
+            <button id="btn-launch-sector" class="btn btn-primary btn-block">Drop Outpost</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Tech Tree -->
+    <section id="screen-tech" class="screen hidden">
+      <header class="campaign-header">
+        <div class="header-left">
+          <button id="btn-tech-back" class="btn btn-ghost">← Back</button>
+          <h2>Orbital Research Lab</h2>
+        </div>
+        <div class="header-resources">
+          <span class="res-pill">Available RD: <strong id="tech-rd">0</strong></span>
+        </div>
+      </header>
+      <div class="tech-layout">
+        <div id="tech-grid" class="tech-grid"></div>
+        <aside id="tech-detail" class="briefing-card">
+          <h3 id="tech-name">Select a Node</h3>
+          <p id="tech-desc" class="muted">Spend Research Data earned from securing sectors to unlock towers, upgrades and orbital support.</p>
+          <div id="tech-meta" class="brief-meta hidden">
+            <div class="stat-line"><span>Cost</span><strong id="tech-cost">10 RD</strong></div>
+            <div class="stat-line"><span>Requires</span><strong id="tech-req">None</strong></div>
+            <button id="btn-buy-tech" class="btn btn-primary btn-block">Research</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Settings & Save Management -->
+    <section id="screen-settings" class="screen hidden">
+      <header class="campaign-header">
+        <div class="header-left">
+          <button id="btn-settings-back" class="btn btn-ghost">← Back</button>
+          <h2>Settings &amp; Save Data</h2>
+        </div>
+      </header>
+      <div class="settings-container">
+        <div class="settings-card">
+          <h3>Gameplay &amp; Accessibility</h3>
+          <label class="toggle-row">
+            <span>Wait Between Waves (Manual Call Only)</span>
+            <input type="checkbox" id="opt-wait-waves">
+          </label>
+          <label class="toggle-row">
+            <span>Sound Effects (Synthesised Web Audio)</span>
+            <input type="checkbox" id="opt-audio" checked>
+          </label>
+          <label class="toggle-row">
+            <span>Colour-Blind High-Contrast Accents</span>
+            <input type="checkbox" id="opt-colourblind">
+          </label>
+          <label class="toggle-row">
+            <span>Reduced Motion (No Shake, Fewer Particles)</span>
+            <input type="checkbox" id="opt-reduced-motion">
+          </label>
+          <div class="control-row">
+            <label for="opt-text-scale">UI Text Scale</label>
+            <select id="opt-text-scale" class="ui-select compact-select">
+              <option value="1">100%</option>
+              <option value="1.15">115%</option>
+              <option value="1.3">130%</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h3>Campaign Save Backup</h3>
+          <p class="muted small-text">Progress saves automatically in this browser. On iOS Safari, add Foothold to your Home Screen via the Share menu to prevent Safari from clearing inactive site data.</p>
+          <div class="button-row">
+            <button id="btn-export-save" class="btn btn-secondary">Export Save Text</button>
+            <button id="btn-import-save" class="btn btn-secondary">Import Save Text</button>
+            <button id="btn-reset-save" class="btn btn-danger">Reset Progress</button>
+          </div>
+          <textarea id="save-text-box" class="save-textarea" rows="4" placeholder="Exported save string appears here, or paste a save string and tap Import..."></textarea>
+          <p id="save-status-msg" class="status-msg"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Active Tactical Sector Screen -->
+    <section id="screen-game" class="screen hidden">
+      <div id="hud-top" class="hud-top">
+        <div class="hud-group">
+          <button id="btn-game-menu" class="btn btn-hud" aria-label="Pause Menu">❚❚</button>
+          <div class="hud-stat"><span class="lbl">CREDITS</span><strong id="hud-credits">200</strong></div>
+          <div class="hud-stat"><span class="lbl">INTEGRITY</span><strong id="hud-integrity">20</strong></div>
+        </div>
+        <div class="hud-group center">
+          <div class="hud-stat"><span class="lbl">WAVE</span><strong id="hud-wave">1 / 5</strong></div>
+          <button id="btn-call-wave" class="btn btn-call">Call Wave</button>
+        </div>
+        <div class="hud-group">
+          <button id="btn-speed" class="btn btn-hud">1×</button>
+          <button id="btn-debug-toggle" class="btn btn-hud hidden">DBG</button>
+        </div>
+      </div>
+
+      <div id="game-stage" class="game-stage">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Placement Confirm Floating Bar -->
+        <div id="placement-bar" class="placement-bar hidden">
+          <span id="placement-label">Place Tower</span>
+          <button id="btn-confirm-build" class="btn btn-primary">Confirm</button>
+          <button id="btn-cancel-build" class="btn btn-secondary">Cancel</button>
+        </div>
+
+        <!-- Selected Tower / Enemy Info Sheet -->
+        <div id="info-panel" class="info-panel hidden">
+          <div class="info-header">
+            <div>
+              <h4 id="info-title">Pulse Turret</h4>
+              <span id="info-sub" class="muted">Tier 1 · Kinetic</span>
+            </div>
+            <button id="btn-close-info" class="btn btn-ghost">✕</button>
+          </div>
+          <p id="info-stats" class="info-stats"></p>
+          <div id="info-targeting" class="targeting-row hidden">
+            <span>Target:</span>
+            <button class="btn btn-chip" data-mode="first">First</button>
+            <button class="btn btn-chip" data-mode="strongest">Strong</button>
+            <button class="btn btn-chip" data-mode="weakest">Weak</button>
+            <button class="btn btn-chip" data-mode="closest">Close</button>
+          </div>
+          <div id="info-actions" class="info-actions"></div>
+        </div>
+
+        <!-- Debug Overlay -->
+        <div id="debug-panel" class="debug-panel hidden">
+          <div id="debug-metrics">FPS: 60 | Entities: 0</div>
+          <div class="debug-btns">
+            <button id="dbg-credits" class="btn btn-chip">+500 Cr</button>
+            <button id="dbg-skip" class="btn btn-chip">Skip Wave</button>
+            <button id="dbg-god" class="btn btn-chip">Invincible: OFF</button>
+          </div>
+        </div>
+      </div>
+
+      <aside id="build-palette" class="build-palette" aria-label="Build Towers"></aside>
+
+      <!-- Pause / Victory / Defeat Modal -->
+      <div id="sector-modal" class="modal-backdrop hidden">
+        <div class="panel-card">
+          <h2 id="modal-title">Paused</h2>
+          <p id="modal-body" class="muted">Outpost systems on standby.</p>
+          <div id="modal-stars" class="star-row large hidden">★★★</div>
+          <div id="modal-rewards" class="stat-line hidden"><span>Research Data Earned</span><strong id="modal-rd">+15 RD</strong></div>
+          <div class="menu-stack">
+            <button id="btn-modal-resume" class="btn btn-primary">Resume</button>
+            <button id="btn-modal-retry" class="btn btn-secondary">Restart Sector</button>
+            <button id="btn-modal-abort" class="btn btn-ghost">Return to Planet Map</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

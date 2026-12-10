@@ -1,0 +1,32 @@
+export default {
+  id: 'cinder-1',
+  planet: 'cinder',
+  name: '1. Basalt Ridge',
+  description: 'Initial thermal drop zone on Cinder.',
+  requires: [],
+  mapPos: [0.32, 0.5],
+  researchReward: 35,
+  grid: [
+    '....~~..........',
+    '....~~.....^....',
+    '................',
+    '..........##....',
+    '................',
+    '................',
+    '....##..........',
+    '................',
+    '...........~~...',
+    '...........~~...',
+  ],
+  spawns: [{ id: 'west', pos: [0, 4] }],
+  outposts: [{ id: 'hq', pos: [15, 4], integrity: 20, critical: true }],
+  paths: [
+    { id: 'main', from: 'west', to: 'hq', waypoints: [[0, 4], [7, 4], [7, 2], [13, 2], [13, 4], [15, 4]] },
+  ],
+  startingCredits: 260,
+  towers: ['pulse-turret', 'cryo-emitter', 'mortar-battery', 'arc-coil', 'flak-array', 'fabricator'],
+  waves: [
+    { groups: [{ enemy: 'thornback', count: 5, interval: 1.5, path: 'main' }] },
+    { delay: 14, groups: [{ enemy: 'skitterling', count: 20, interval: 0.4, path: 'main' }] },
+  ],
+};

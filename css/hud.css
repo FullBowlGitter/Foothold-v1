@@ -1,0 +1,238 @@
+#screen-game {
+  display: grid;
+  grid-template-rows: 52px 1fr;
+  grid-template-columns: 1fr 92px;
+  grid-template-areas:
+    "hud hud"
+    "stage palette";
+}
+
+.hud-top {
+  grid-area: hud;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+  z-index: 10;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-stat {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 10px;
+  background: var(--bg-deep);
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  min-width: 74px;
+}
+
+.hud-stat .lbl {
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.hud-stat strong {
+  font-size: 0.95rem;
+}
+
+.btn-hud {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+}
+
+.btn-call {
+  min-height: 44px;
+  background: rgba(56, 189, 248, 0.18);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  font-size: 0.85rem;
+}
+
+.game-stage {
+  grid-area: stage;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #070b11;
+}
+
+#game-canvas {
+  display: block;
+  touch-action: none;
+}
+
+.build-palette {
+  grid-area: palette;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.palette-btn {
+  min-height: 64px;
+  width: 100%;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.palette-btn.selected {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+}
+
+.palette-btn.unaffordable {
+  opacity: 0.45;
+}
+
+.palette-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.palette-name {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.palette-cost {
+  font-size: 0.72rem;
+  color: var(--accent-secondary);
+  font-weight: 700;
+}
+
+.placement-bar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-primary);
+  border-radius: 12px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 20;
+}
+
+.info-panel {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  width: min(360px, calc(100% - 24px));
+  background: rgba(19, 28, 41, 0.96);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 25;
+}
+
+.info-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.info-stats {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.targeting-row, .info-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.btn-chip {
+  min-height: 36px;
+  min-width: 44px;
+  padding: 0 10px;
+  font-size: 0.78rem;
+}
+
+.btn-chip.active {
+  background: var(--accent-primary);
+  color: #06121e;
+}
+
+.debug-panel {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: rgba(11, 17, 26, 0.85);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-family: monospace;
+  font-size: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 30;
+}
+
+.debug-btns {
+  display: flex;
+  gap: 6px;
+}
+
+/* iPad Portrait layout: build palette moves below the map */
+@media (min-width: 700px) and (orientation: portrait) {
+  #screen-game {
+    grid-template-rows: 52px 1fr 94px;
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "hud"
+      "stage"
+      "palette";
+  }
+
+  .build-palette {
+    flex-direction: row;
+    border-left: none;
+    border-top: 1px solid var(--border-subtle);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .palette-btn {
+    min-width: 84px;
+    width: auto;
+    min-height: 72px;
+  }
+}

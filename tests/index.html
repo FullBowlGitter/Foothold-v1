@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Foothold Simulation &amp; Save Tests</title>
+  <style>
+    body { font-family: monospace; background: #0b111a; color: #f1f5f9; padding: 20px; }
+    .pass { color: #9be564; }
+    .fail { color: #ef4444; }
+  </style>
+</head>
+<body>
+  <h1>Foothold Unit &amp; Headless Simulation Tests</h1>
+  <ul id="results"></ul>
+  <script type="module">
+    import { buildRegistry } from '../js/content/index.js';
+    import { calculateDamage } from '../js/game/combat.js';
+    import { applyStatus } from '../js/game/status.js';
+    import { migrateSave, exportSaveString, importSaveString } from '../js/engine/storage.js';
+    import { createEventBus } from '../js/engine/events.js';
+    import { createWorld } from '../js/game/world.js';
+
+    const results = document.getElementById('results');
+    function assert(cond, label) {
+      const li = document.createElement('li');
+      li.className = cond ? 'pass' : 'fail';
+      li.textContent = `${cond ? 'PASS' : 'FAIL'}: ${label}`;
+      results.appendChild(li);
+    }
+
+    // 1. Content Registry Validation
+    const { registry, errors } = buildRegistry();
+    assert(errors.length === 0, 'All manifest content definitions pass validation');
+
+    // 2. Damage formula & 20% minimum floor
+    const thornback = { armour: 3, resist: { kinetic: 0.2, thermal: -0.3 } };
+    assert(Math.abs(calculateDamage(10, 'kinetic', thornback) - 5) < 0.001, 'Kinetic damage applies resist and armour');
+    assert(Math.abs(calculateDamage(2, 'kinetic', thornback) - 0.4) < 0.001, 'Damage never drops below 20% floor');
+    assert(Math.abs(calculateDamage(10, 'thermal', thornback) - 13) < 0.001, 'Negative resist increases damage');
+
+    // 3. Status stacking (strongest slow wins)
+    const dummy = { alive: true, statuses: {}, statusResist: {} };
+    applyStatus(dummy, 'slow', { potency: 0.35, duration: 2 });
+    applyStatus(dummy, 'slow', { potency: 0.2, duration: 4 });
+    assert(dummy.statuses.slow.potency === 0.35 && dummy.statuses.slow.remaining === 4, 'Strongest slow wins while refreshing duration');
+
+    // 4. Save migration & round-trip export/import
+    const v1Save = { version: 1, researchData: 40, sectors: { 'keplers-rest-1': { stars: 3, bestScore: 500 } } };
+    const migrated = migrateSave(v1Save);
+    assert(migrated.version === 3 && migrated.difficulty === 'pioneer', 'V1 save migrates cleanly to current schema');
+    const roundTrip = importSaveString(exportSaveString(migrated));
+    assert(roundTrip.researchData === 40 && roundTrip.sectors['keplers-rest-1'].stars === 3, 'Save export/import preserves campaign state');
+
+    // 5. Headless sector simulation
+    const t0 = performance.now();
+    const sector = registry.sectors.get('keplers-rest-1');
+    const planet = registry.planets.get('keplers-rest');
+    const world = createWorld({ sector, planet, registry, events: createEventBus() });
+    world.buildTower('pulse-turret', 4, 3);
+    world.buildTower('cryo-emitter', 6, 3);
+    world.callWave();
+    for (let i = 0; i < 60 * 90 && world.status === 'playing'; i++) {
+      world.step(1 / 60);
+    }
+    const elapsedMs = performance.now() - t0;
+    assert(elapsedMs < 1000, `Headless simulation completed in ${elapsedMs.toFixed(1)} ms (< 1000 ms)`);
+  </script>
+</body>
+</html>

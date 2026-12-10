@@ -1,0 +1,37 @@
+:root {
+  --bg-deep: #0b111a;
+  --bg-panel: #131c29;
+  --bg-elevated: #1b2738;
+  --border-subtle: rgba(148, 163, 184, 0.22);
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent-primary: #38bdf8;
+  --accent-secondary: #9be564;
+  --accent-warn: #f59e0b;
+  --accent-danger: #ef4444;
+
+  /* Damage type palette tokens */
+  --dmg-kinetic: #38bdf8;
+  --dmg-energy: #a855f7;
+  --dmg-thermal: #f97316;
+  --dmg-cryo: #22d3ee;
+  --dmg-explosive: #eab308;
+  --dmg-toxic: #84cc16;
+
+  --ui-scale: 1;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+body.colourblind {
+  --dmg-kinetic: #56b4e9;
+  --dmg-energy: #cc79a7;
+  --dmg-thermal: #d55e00;
+  --dmg-cryo: #f0e442;
+  --dmg-explosive: #e69f00;
+  --dmg-toxic: #009e73;
+  --accent-secondary: #56b4e9;
+  --accent-danger: #d55e00;
+}

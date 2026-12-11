@@ -104,9 +104,12 @@
 .tech-layout {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(330px, 38vw);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
 }
 
 .interactive-canvas {
@@ -127,6 +130,8 @@
   border-left: 1px solid var(--border);
   overflow-y: auto;
   display: flex;
+  position: relative;
+  z-index: 1;
   flex-direction: column;
   gap: 12px;
 }
@@ -388,7 +393,8 @@
   .orbit-layout,
   .planet-layout,
   .tech-layout {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
   .side-card {
     width: 100%;

@@ -62,9 +62,12 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
 }
 
 .canvas-wrap {
@@ -73,6 +76,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  z-index: 0;
 }
 
 #game-canvas {
@@ -94,6 +98,7 @@
   border-left: 1px solid var(--border);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  position: relative;
   z-index: 15;
 }
 
@@ -396,6 +401,9 @@
     min-height: 32px;
     font-size: 0.82rem;
   }
+  .game-stage {
+    grid-template-columns: minmax(0, 1fr) 68px;
+  }
   .build-palette {
     width: 68px;
     padding: 4px calc(4px + var(--safe-right)) calc(4px + var(--safe-bottom)) 4px;
@@ -423,7 +431,12 @@
 /* iPad portrait: build palette moves below map */
 @media (min-width: 561px) and (orientation: portrait) {
   .game-stage {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 104px;
+  }
+  .canvas-wrap {
+    grid-column: 1;
+    grid-row: 1;
   }
   .build-palette {
     width: 100%;

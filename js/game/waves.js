@@ -64,7 +64,10 @@ export class WaveManager {
     } else {
       this.state = 'prep';
       const nextDef = this.waves[this.currentWaveIndex + 1];
-      this.countdown = nextDef?.delay ?? 16;
+      // Keep the countdown started when the final spawn left the scheduler.
+      if (this.countdown <= 0) {
+        this.countdown = nextDef?.delay ?? 16;
+      }
     }
 
     const clearBonus = 15 + (this.currentWaveIndex + 1) * 5;
@@ -125,11 +128,7 @@ export class WaveManager {
 
     if (this.state === 'spawning') {
       this.waveTime += dt;
-      let anyRemaining = false;
-
       for (const g of this.activeGroups) {
-        if (g.remaining <= 0) continue;
-        anyRemaining = true;
         while (g.remaining > 0 && this.waveTime >= g.nextSpawnAt) {
           world.spawnEnemy(g.enemy, g.path, 0, this.getWaveHpMultiplier(this.currentWaveIndex));
           g.remaining--;
@@ -137,12 +136,18 @@ export class WaveManager {
         }
       }
 
-      if (!anyRemaining) {
+      if (!this.activeGroups.some((group) => group.remaining > 0)) {
         this.state = 'clearing';
+        const nextDef = this.waves[this.currentWaveIndex + 1];
+        this.countdown = nextDef?.delay ?? 16;
+        return;
       }
     }
 
     if (this.state === 'clearing') {
+      if (!this.waitBetweenWaves) {
+        this.countdown -= dt;
+      }
       const aliveCount = world.getAliveEnemyCount();
       if (aliveCount === 0) {
         this._finishCurrentWave(world);

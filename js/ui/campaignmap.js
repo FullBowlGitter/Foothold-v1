@@ -35,6 +35,7 @@ export class OrbitView {
     this._nodeHits = [];
     this._raf = null;
     this._time = 0;
+    this._resizeObserver = null;
 
     this._onClickCanvas = this._onClickCanvas.bind(this);
     this._onResize = this._onResize.bind(this);
@@ -54,10 +55,16 @@ export class OrbitView {
     this._syncCard();
     this._onResize();
     window.addEventListener('resize', this._onResize);
+    if ('ResizeObserver' in window) {
+      this._resizeObserver = new window.ResizeObserver(this._onResize);
+      this._resizeObserver.observe(this.canvas);
+    }
     this._raf = requestAnimationFrame(this._renderFrame);
   }
 
   hide() {
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
     window.removeEventListener('resize', this._onResize);
     if (this._raf !== null) {
       cancelAnimationFrame(this._raf);
@@ -228,6 +235,7 @@ export class PlanetMapView {
     this.selectedDifficulty = 'pioneer';
     this.selectedModifiers = new Set();
     this._nodeHits = [];
+    this._resizeObserver = null;
 
     this._onClickCanvas = this._onClickCanvas.bind(this);
     this._onResize = this._onResize.bind(this);
@@ -273,9 +281,15 @@ export class PlanetMapView {
 
     this._onResize();
     window.addEventListener('resize', this._onResize);
+    if ('ResizeObserver' in window) {
+      this._resizeObserver = new window.ResizeObserver(this._onResize);
+      this._resizeObserver.observe(this.canvas);
+    }
   }
 
   hide() {
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
     window.removeEventListener('resize', this._onResize);
   }
 

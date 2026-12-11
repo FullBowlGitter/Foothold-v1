@@ -467,11 +467,16 @@ class GameSession {
     this._wireAudioAndEvents();
     this._wireModals();
     this._onResize = () => this.renderer.resize(this.world);
+    this._resizeObserver = null;
   }
 
   start() {
     this.renderer.resize(this.world);
     window.addEventListener('resize', this._onResize);
+    if ('ResizeObserver' in window) {
+      this._resizeObserver = new window.ResizeObserver(this._onResize);
+      this._resizeObserver.observe(this.canvas);
+    }
     this.input.attach();
     this.loop.start();
   }
@@ -807,6 +812,8 @@ class GameSession {
     this.hud.destroy();
     this.buildPanel.destroy();
     this.infoPanel.destroy();
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = null;
     window.removeEventListener('resize', this._onResize);
     for (const unsub of this._unsubs) unsub();
     this._unsubs.length = 0;

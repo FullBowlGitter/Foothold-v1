@@ -114,6 +114,10 @@ export class HudController {
     } else if (wm.state === 'complete') {
       this.elCallWaveText.textContent = 'Final Wave';
       this.elWavePreview.textContent = '';
+    } else if (wm.state === 'clearing' && !wm.waitBetweenWaves) {
+      const sec = Math.ceil(Math.max(0, wm.countdown));
+      this.elCallWaveText.textContent = `Next (${sec}s)`;
+      this.elWavePreview.textContent = '';
     } else {
       this.elCallWaveText.textContent = 'Spawning...';
       this.elWavePreview.textContent = '';

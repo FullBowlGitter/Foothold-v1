@@ -12,8 +12,8 @@ export default {
   bounty: 6,
   traits: [],
   hooks: {},
-  draw(ctx, enemy, time) {
-    const bob = Math.sin(time * 5 + enemy.id) * 2.5;
+  draw(ctx, enemy, _time) {
+    const bob = Math.sin(_time * 5 + enemy.id) * 2.5;
     ctx.save();
     ctx.translate(0, bob);
 
@@ -23,7 +23,7 @@ export default {
     for (let i = -1; i <= 1; i++) {
       ctx.beginPath();
       ctx.moveTo(i * 4, 4);
-      ctx.lineTo(i * 5 + Math.sin(time * 8 + i) * 2, 13);
+      ctx.lineTo(i * 5 + Math.sin(_time * 8 + i) * 2, 13);
       ctx.stroke();
     }
 

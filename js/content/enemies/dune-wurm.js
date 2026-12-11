@@ -49,9 +49,9 @@ export default {
       });
     },
   },
-  draw(ctx, enemy, time) {
+  draw(ctx, enemy, _time) {
     const phaseScale = enemy.phase >= 2 ? 1.08 : 1;
-    const pulse = 1 + 0.04 * Math.sin(time * (enemy.phase >= 2 ? 7 : 3));
+    const pulse = 1 + 0.04 * Math.sin(_time * (enemy.phase >= 2 ? 7 : 3));
     ctx.save();
     ctx.scale(pulse * phaseScale, pulse * phaseScale);
     ctx.rotate(enemy.angle || 0);

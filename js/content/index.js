@@ -16,6 +16,12 @@ import railgunSpire from './towers/railgun-spire.js';
 import seismicPulser from './towers/seismic-pulser.js';
 import toxinSprayer from './towers/toxin-sprayer.js';
 import sensorMast from './towers/sensor-mast.js';
+import harpoonBattery from './towers/harpoon-battery.js';
+import siphonSpire from './towers/siphon-spire.js';
+import cauteriserBeacon from './towers/cauteriser-beacon.js';
+import faradayPylon from './towers/faraday-pylon.js';
+import frostAnchor from './towers/frost-anchor.js';
+import prismFocuser from './towers/prism-focuser.js';
 
 // Enemies
 import skitterling from './enemies/skitterling.js';
@@ -36,6 +42,26 @@ import glassSprite from './enemies/glass-sprite.js';
 import phaseStalker from './enemies/phase-stalker.js';
 import warden from './enemies/warden.js';
 
+import reefSkimmer from './enemies/reef-skimmer.js';
+import coralHulker from './enemies/coral-hulker.js';
+import pearlRaider from './enemies/pearl-raider.js';
+import abyssalLeviathan from './enemies/abyssal-leviathan.js';
+import sporelingPod from './enemies/sporeling-pod.js';
+import blightLeech from './enemies/blight-leech.js';
+import capGoliath from './enemies/cap-goliath.js';
+import mycelialOvermind from './enemies/mycelial-overmind.js';
+import scrapMite from './enemies/scrap-mite.js';
+import voltHauler from './enemies/volt-hauler.js';
+import empWalker from './enemies/emp-walker.js';
+import foundryDreadnought from './enemies/foundry-dreadnought.js';
+import galeDart from './enemies/gale-dart.js';
+import cloudDiver from './enemies/cloud-diver.js';
+import tempestCarrier from './enemies/tempest-carrier.js';
+import zephyrSovereign from './enemies/zephyr-sovereign.js';
+import hardlightSentinel from './enemies/hardlight-sentinel.js';
+import nullWeaver from './enemies/null-weaver.js';
+import conduitGolem from './enemies/conduit-golem.js';
+import theArchitect from './enemies/the-architect.js';
 // Shared data lists
 import { projectiles } from './projectiles/index.js';
 import { statuses } from './statuses/index.js';
@@ -49,6 +75,11 @@ import cinder from './planets/cinder/planet.js';
 import hoarfrost from './planets/hoarfrost/planet.js';
 import sirocco from './planets/sirocco/planet.js';
 import gloam from './planets/gloam/planet.js';
+import pelagos from './planets/pelagos/planet.js';
+import mycelia from './planets/mycelia/planet.js';
+import ferrum from './planets/ferrum/planet.js';
+import aeolus from './planets/aeolus/planet.js';
+import aethelgard from './planets/aethelgard/planet.js';
 
 // Sectors (Kepler's Rest complete 5-sector campaign)
 import krLandingZone from './planets/keplers-rest/sectors/landing-zone.js';
@@ -77,11 +108,39 @@ import gloamGallery from './planets/gloam/sectors/echoing-gallery.js';
 import gloamVault from './planets/gloam/sectors/umbra-vault.js';
 import gloamWarden from './planets/gloam/sectors/warden-core.js';
 
+import pelagosAtollFoothold from './planets/pelagos/sectors/atoll-foothold.js';
+import pelagosSunkenCauseway from './planets/pelagos/sectors/sunken-causeway.js';
+import pelagosPearlBasin from './planets/pelagos/sectors/pearl-basin.js';
+import pelagosTrenchArch from './planets/pelagos/sectors/trench-arch.js';
+import pelagosLeviathanRift from './planets/pelagos/sectors/leviathan-rift.js';
+import myceliaVelvetClearing from './planets/mycelia/sectors/velvet-clearing.js';
+import myceliaParasiteBloom from './planets/mycelia/sectors/parasite-bloom.js';
+import myceliaHyphaeLabyrinth from './planets/mycelia/sectors/hyphae-labyrinth.js';
+import myceliaRotReservoir from './planets/mycelia/sectors/rot-reservoir.js';
+import myceliaOvermindHeart from './planets/mycelia/sectors/overmind-heart.js';
+import ferrumSlagYard from './planets/ferrum/sectors/slag-yard.js';
+import ferrumRelayTrench from './planets/ferrum/sectors/relay-trench.js';
+import ferrumVaultConveyor from './planets/ferrum/sectors/vault-conveyor.js';
+import ferrumFurnaceGrid from './planets/ferrum/sectors/furnace-grid.js';
+import ferrumSmelterCore from './planets/ferrum/sectors/smelter-core.js';
+import aeolusWindVaneDeck from './planets/aeolus/sectors/wind-vane-deck.js';
+import aeolusSkybridgeSpan from './planets/aeolus/sectors/skybridge-span.js';
+import aeolusCumulusArray from './planets/aeolus/sectors/cumulus-array.js';
+import aeolusEyeOfTheSquall from './planets/aeolus/sectors/eye-of-the-squall.js';
+import aeolusSovereignSpire from './planets/aeolus/sectors/sovereign-spire.js';
+import aethelgardThresholdGate from './planets/aethelgard/sectors/threshold-gate.js';
+import aethelgardPrismGallery from './planets/aethelgard/sectors/prism-gallery.js';
+import aethelgardCloisterOfEchoes from './planets/aethelgard/sectors/cloister-of-echoes.js';
+import aethelgardConduitNexus from './planets/aethelgard/sectors/conduit-nexus.js';
+import aethelgardObeliskArray from './planets/aethelgard/sectors/obelisk-array.js';
+import aethelgardTheArchitectsCore from './planets/aethelgard/sectors/the-architects-core.js';
+
 export const manifest = {
   schemaVersion: 2,
   towers: [
     pulseTurret, arcCoil, mortarBattery, cryoEmitter, flakArray, fabricator,
     flameProjector, railgunSpire, seismicPulser, toxinSprayer, sensorMast,
+    harpoonBattery, siphonSpire, cauteriserBeacon, faradayPylon, frostAnchor, prismFocuser,
   ],
   enemies: [
     skitterling, thornback, sporeDrifter, mireColossus,
@@ -89,13 +148,18 @@ export const manifest = {
     frostmite, glacierShell, auroraJelly,
     sandBurrower, dustSkimmer, duneWurm,
     glassSprite, phaseStalker, warden,
+    reefSkimmer, coralHulker, pearlRaider, abyssalLeviathan,
+    sporelingPod, blightLeech, capGoliath, mycelialOvermind,
+    scrapMite, voltHauler, empWalker, foundryDreadnought,
+    galeDart, cloudDiver, tempestCarrier, zephyrSovereign,
+    hardlightSentinel, nullWeaver, conduitGolem, theArchitect,
   ],
   projectiles,
   statuses,
   abilities,
   tech: techNodes,
   modifiers,
-  planets: [keplersRest, cinder, hoarfrost, sirocco, gloam],
+  planets: [keplersRest, cinder, hoarfrost, sirocco, gloam, pelagos, mycelia, ferrum, aeolus, aethelgard],
   sectors: [
     krLandingZone, krRiverCrossing, krCanopyRidge, krVeinBasin, krMireHeart,
     cinderEmberfall, cinderAshSkyway, cinderCaldera, cinderForge, cinderHeart,
@@ -103,6 +167,7 @@ export const manifest = {
     hoarfrostNightglass, hoarfrostWhiteCrown,
     siroccoDunes, siroccoGlass, siroccoCanyon, siroccoSunscar, siroccoTemple,
     gloamVerge, gloamConduit, gloamGallery, gloamVault, gloamWarden,
+    pelagosAtollFoothold ,pelagosSunkenCauseway ,pelagosPearlBasin ,pelagosTrenchArch ,pelagosLeviathanRift ,myceliaVelvetClearing ,myceliaParasiteBloom ,myceliaHyphaeLabyrinth ,myceliaRotReservoir ,myceliaOvermindHeart ,ferrumSlagYard ,ferrumRelayTrench ,ferrumVaultConveyor ,ferrumFurnaceGrid ,ferrumSmelterCore ,aeolusWindVaneDeck ,aeolusSkybridgeSpan ,aeolusCumulusArray ,aeolusEyeOfTheSquall ,aeolusSovereignSpire ,aethelgardThresholdGate ,aethelgardPrismGallery ,aethelgardCloisterOfEchoes ,aethelgardConduitNexus ,aethelgardObeliskArray ,aethelgardTheArchitectsCore,
   ],
 };
 

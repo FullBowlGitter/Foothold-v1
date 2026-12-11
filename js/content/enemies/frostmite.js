@@ -11,8 +11,8 @@ export default {
   bounty: 3,
   traits: ['swarm', 'fast'],
   hooks: {},
-  draw(ctx, enemy, time) {
-    const stride = Math.sin(time * 16 + enemy.id) * 1.8;
+  draw(ctx, enemy, _time) {
+    const stride = Math.sin(_time * 16 + enemy.id) * 1.8;
     ctx.save();
     ctx.rotate(enemy.angle || 0);
     ctx.strokeStyle = '#b9e6f2';

@@ -56,8 +56,8 @@ export default {
       }
     },
   },
-  draw(ctx, enemy, time) {
-    const pulse = 1 + 0.08 * Math.sin(time * (enemy.phase >= 2 ? 10 : 4));
+  draw(ctx, enemy, _time) {
+    const pulse = 1 + 0.08 * Math.sin(_time * (enemy.phase >= 2 ? 10 : 4));
     const coreColor = enemy.phase >= 2 ? '#ff5c6c' : '#9be564';
 
     ctx.save();

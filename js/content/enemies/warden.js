@@ -52,9 +52,9 @@ export default {
       });
     },
   },
-  draw(ctx, enemy, time) {
+  draw(ctx, enemy, _time) {
     const phase = enemy.phase >= 2;
-    const pulse = 1 + Math.sin(time * (phase ? 9 : 4)) * 0.05;
+    const pulse = 1 + Math.sin(_time * (phase ? 9 : 4)) * 0.05;
     ctx.save();
     ctx.rotate(enemy.angle || 0);
     ctx.scale(pulse, pulse);
@@ -73,7 +73,7 @@ export default {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.rotate(-time * (phase ? 1.8 : 0.8));
+    ctx.rotate(-_time * (phase ? 1.8 : 0.8));
     ctx.strokeStyle = '#f5e9ff';
     ctx.lineWidth = 2;
     ctx.strokeRect(-8, -8, 16, 16);

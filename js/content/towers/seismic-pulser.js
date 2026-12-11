@@ -27,7 +27,7 @@ export default {
   },
   unlock: 'start',
   hooks: {},
-  draw(ctx, tower, time) {
+  draw(ctx, tower, _time) {
     const active = tower.flash > 0;
     ctx.fillStyle = '#2d2417';
     ctx.strokeStyle = '#d6a84b';
@@ -40,7 +40,7 @@ export default {
     ctx.strokeStyle = active ? '#fff7c2' : '#facc15';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, 7 + Math.sin(time * 3) * 0.8, 0, Math.PI * 2);
+    ctx.arc(0, 0, 7 + Math.sin(_time * 3) * 0.8, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = active ? '#fff7c2' : '#eab308';
     ctx.beginPath();

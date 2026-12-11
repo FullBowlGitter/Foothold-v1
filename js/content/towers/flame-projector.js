@@ -24,7 +24,7 @@ export default {
       });
     },
   },
-  draw(ctx, tower, time) {
+  draw(ctx, tower, _time) {
     ctx.fillStyle = '#2d1a14';
     ctx.strokeStyle = '#ff7a3d';
     ctx.lineWidth = 2;
@@ -41,7 +41,7 @@ export default {
     ctx.lineTo(-3, 4);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = `rgba(255, 196, 61, ${0.45 + Math.sin(time * 8) * 0.1})`;
+    ctx.fillStyle = `rgba(255, 196, 61, ${0.45 + Math.sin(_time * 8) * 0.1})`;
     ctx.beginPath();
     ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
     ctx.fill();

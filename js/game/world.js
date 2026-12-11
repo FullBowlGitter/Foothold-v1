@@ -77,6 +77,10 @@ export class World {
     let modExtraArmour = 0;
     let allowSell = true;
     let modRdMult = 1;
+    let modTowerDamageMult = 1;
+    let modIntegrityMult = 1;
+    let modAirHpMult = 1;
+    let modAirSpeedMult = 1;
 
     for (const m of this.modifiers) {
       if (m.effects.enemyHpMult) modHpMult *= m.effects.enemyHpMult;
@@ -86,6 +90,11 @@ export class World {
       if (m.effects.extraArmour) modExtraArmour += m.effects.extraArmour;
       if (m.effects.noSell) allowSell = false;
       if (m.effects.rdMult) modRdMult *= m.effects.rdMult;
+      if (m.effects.towerDamageMult) modTowerDamageMult *= m.effects.towerDamageMult;
+      if (m.effects.integrityMult) modIntegrityMult *= m.effects.integrityMult;
+      if (m.effects.airHpMult) modAirHpMult *= m.effects.airHpMult;
+      if (m.effects.airSpeedMult) modAirSpeedMult *= m.effects.airSpeedMult;
+
     }
 
     this.enemyHpMult = this.difficulty.hpMult * modHpMult;
@@ -93,6 +102,10 @@ export class World {
     this.bountyMult = modBountyMult;
     this.enemyExtraArmour = modExtraArmour;
     this.rdMultiplier = this.difficulty.rdMult * modRdMult;
+    this.towerDamageMult = modTowerDamageMult;
+    this.adaptiveEvolution = this.modifiers.some((m) => m.effects.adaptiveEvolution);
+    this.modAirHpMult = modAirHpMult;
+    this.modAirSpeedMult = modAirSpeedMult;
 
     // Grid & Routes
     this.grid = sector.grid;
@@ -106,9 +119,16 @@ export class World {
 
     // Entities & Pools
     this.outposts = sector.outposts.map(createOutpost);
+    if (modIntegrityMult !== 1) {
+      for (const op of this.outposts) {
+        op.integrity = Math.max(1, Math.round(op.integrity * modIntegrityMult));
+        op.maxIntegrity = op.integrity;
+      }
+    }
     this.towers = [];
     this.enemies = [];
     this.effects = [];
+    this.salvageZones = [];
     this.spatialHash = new SpatialHash(2);
     this._queryBuf = [];
 
@@ -146,6 +166,7 @@ export class World {
 
     // Simulation state
     this.time = 0;
+    this.stateDamageMods = {};
     this.status = 'playing'; // playing | won | lost
     this.godMode = false;
     this.enemiesKilled = 0;
@@ -326,7 +347,7 @@ export class World {
     }
     for (const t of this.towers) {
       const baseRange = t.stats.range || 0;
-      t.effectiveRange = baseRange * (t.isHighGround ? 1.15 : 1) * t.rangeBuff;
+      t.effectiveRange = baseRange * (t.isHighGround ? (this.techBonuses.highGroundRangeMult || 1.15) : 1) * t.rangeBuff;
     }
   }
 
@@ -334,12 +355,15 @@ export class World {
     const def = this.registry.enemies.get(enemyId);
     if (!def) return null;
     const route = this.routes.get(pathId) || this.routes.values().next().value;
+    const adaptiveEvolution = this.adaptiveEvolution && def.traits && !def.traits.includes('boss');
+    const enemyHpMult = def.layer === 'air' ? waveHpMult * this.enemyHpMult * this.modAirHpMult : waveHpMult * this.enemyHpMult;
+    const enemySpeedMult = def.layer === 'air' ? this.enemySpeedMult * this.modAirSpeedMult : this.enemySpeedMult;
     const enemy = createEnemy(
       def,
       route.id,
       route,
-      waveHpMult * this.enemyHpMult,
-      this.enemySpeedMult,
+      enemyHpMult,
+      enemySpeedMult,
       this.enemyExtraArmour,
       this.bountyMult
     );
@@ -350,6 +374,7 @@ export class World {
       enemy.y = enemy.prevY = s.y;
       enemy.progress = s.progress;
     }
+    if (adaptiveEvolution && !enemy.traits.includes('adaptive')) enemy.traits.push('adaptive');
     this.enemies.push(enemy);
     def.hooks?.onSpawn?.(enemy, this._api);
     this.emit('enemy:spawned', { enemy });
@@ -390,6 +415,7 @@ export class World {
       get rows() { return world.rows; },
       get grid() { return world.grid; },
       get outposts() { return world.outposts; },
+      get techBonuses() { return world.techBonuses; },
       get towers() { return world.towers; },
       enemiesInRadius(x, y, r) {
         return world.spatialHash.queryCircle(x, y, r, []);
@@ -450,6 +476,45 @@ export class World {
         p.tower = cfg.tower || null;
         return p;
       },
+      disableTower: (tower, durationSec) => {
+        if (!tower) return false;
+        for (const pylon of world.towers) {
+          if (pylon.defId !== 'faraday-pylon' || pylon.disabledTimer > 0) continue;
+          const d = Math.hypot(pylon.cx - tower.cx, pylon.cy - tower.cy);
+          if (d <= (pylon.effectiveRange || 3)) {
+            pylon.state.overcharge = 4;
+            tower.rateBuff = Math.max(tower.rateBuff, 1.25);
+            return true;
+          }
+        }
+        tower.disabledTimer = Math.max(tower.disabledTimer, durationSec);
+        return false;
+      },
+      debuffTowerRate: (tower, mult, durationSec) => {
+        tower.debuffTimer = Math.max(tower.debuffTimer || 0, durationSec);
+        tower.debuffRateMult = Math.min(tower.debuffRateMult || 1, mult);
+        tower.rateBuff = (tower.rateBuff || 1) * mult;
+      },
+      clearDynamicBlocksInRadius: (x, y, radius) => {
+        for (const key of [...world.blockedDynamicTiles]) {
+          const [bx, by] = key.split(',').map(Number);
+          if (Math.hypot(bx - x, by - y) <= radius) world.blockedDynamicTiles.delete(key);
+        }
+      },
+      stealCredits: (amount) => {
+        const stolen = Math.min(world.economy.credits, Math.max(0, Math.round(amount)));
+        world.economy.spend(stolen);
+        world.emit('credits:changed', { credits: world.economy.credits, delta: -stolen });
+        return stolen;
+      },
+      setGlobalDamageMod: (damageType, mult, ttl) => {
+        world.damageTypeMultipliers[damageType] = mult;
+        world.stateDamageMods = world.stateDamageMods || {};
+        world.stateDamageMods[damageType] = ttl;
+      },
+      shiftRouteLayer: (enemy, layer) => {
+        if (enemy && ['ground','air'].includes(layer)) enemy.layer = layer;
+      },
       toggleDynamicBlock: (x, y, blocked) => {
         const key = `${x},${y}`;
         if (blocked) world.blockedDynamicTiles.add(key);
@@ -461,7 +526,8 @@ export class World {
   applyDamage(enemy, raw, type, opts = {}) {
     if (!enemy || !enemy.alive) return 0;
     const multiplier = this.damageTypeMultipliers[type] ?? 1;
-    const res = resolveDamage(raw * multiplier, type, enemy, opts);
+    const towerDamageMult = opts.source ? this.towerDamageMult : 1;
+    const res = resolveDamage(raw * multiplier * towerDamageMult, type, enemy, opts);
     if (res.immune) {
       if (!opts.isDot) this.spawnFloatingText(enemy.x, enemy.y - 0.3, 'IMMUNE', '#94a3b8');
       return 0;
@@ -476,6 +542,9 @@ export class World {
       opts.source.totalDamage += res.totalDamage;
     }
 
+    for (const traitName of enemy.traits) {
+      traitBehaviours[traitName]?.onDamaged?.(enemy, res.totalDamage, type, this._api);
+    }
     enemy.def.hooks?.onDamaged?.(enemy, res.totalDamage, type, this._api);
 
     if (enemy.hp <= 0 && enemy.alive) {
@@ -493,6 +562,8 @@ export class World {
   step(dt) {
     if (this.status !== 'playing') return;
     this.time += dt;
+    for (const zone of this.salvageZones) zone.remaining -= dt;
+    this.salvageZones = this.salvageZones.filter((zone) => zone.remaining > 0);
 
     // 1. Waves
     this.waves.update(dt, this);
@@ -521,6 +592,11 @@ export class World {
       e.progress = sample.progress;
 
       if (sample.finished) {
+        if (e.state.retreating) {
+          e.alive = false;
+          e.reachedOutpost = false;
+          continue;
+        }
         e.alive = false;
         e.reachedOutpost = true;
         this._handleOutpostBreach(e, route.to);
@@ -536,18 +612,28 @@ export class World {
       if (!e.alive) continue;
       tickStatuses(e, dt, this._api);
       if (!e.alive) continue;
+      const empSilenced = e.statuses.has('emp-jammed');
       for (const traitName of e.traits) {
+        if (empSilenced && ['healer','phasing','shield-aura','parasite','boss'].includes(traitName)) continue;
         traitBehaviours[traitName]?.onUpdate?.(e, dt, this._api);
         if (!e.alive) break;
       }
       if (!e.alive) continue;
-      e.def.hooks?.onUpdate?.(e, dt, this._api);
+      if (!empSilenced || !e.traits.includes('boss')) e.def.hooks?.onUpdate?.(e, dt, this._api);
     }
 
     // 5. Tower targeting & firing
     for (let i = 0; i < this.towers.length; i++) {
       const t = this.towers[i];
       if (t.flash > 0) t.flash = Math.max(0, t.flash - dt);
+      if (t.debuffTimer > 0) {
+        t.debuffTimer = Math.max(0, t.debuffTimer - dt);
+        if (t.debuffTimer === 0) {
+          t.debuffRateMult = 1;
+          t.rateBuff = 1;
+          this._recomputeAuraBuffs();
+        }
+      }
       if (t.disabledTimer > 0) {
         t.disabledTimer = Math.max(0, t.disabledTimer - dt);
         continue;
@@ -588,7 +674,11 @@ export class World {
       if (!e.reachedOutpost) {
         this.enemiesKilled++;
         this.score += e.bounty * 10;
-        this.economy.addCredits(e.bounty);
+        const markedBonus = e.statuses.has('marked') ? 1.25 : 1;
+        const inSalvageZone = this.salvageZones?.some((zone) => Math.hypot(e.x - zone.x, e.y - zone.y) <= zone.radius);
+        const bounty = Math.round(e.bounty * markedBonus + (inSalvageZone ? 6 : 0));
+        e.bounty = bounty;
+        this.economy.addCredits(bounty);
         if (e.killedBy) e.killedBy.kills++;
 
         for (const traitName of e.traits) {
@@ -615,6 +705,10 @@ export class World {
     const outpost = this.outposts.find((o) => o.id === outpostId) || this.outposts[0];
     if (!outpost) return;
 
+    for (const traitName of enemy.traits) {
+      traitBehaviours[traitName]?.onReachOutpost?.(enemy, outpost, this._api);
+      if (enemy.state.retreating) return;
+    }
     enemy.def.hooks?.onReachOutpost?.(enemy, outpost, this._api);
     if (!this.godMode) {
       const dmg = enemy.threat;

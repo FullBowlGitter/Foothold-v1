@@ -1,7 +1,7 @@
 // js/game/behaviours/attacks.js
 // Reusable tower attack behaviour modules. New attack types register here.
 
-import { canTowerAffect, canTowerTarget } from '../combat.js';
+import { canTowerAffect, canTowerTarget, selectTarget } from '../combat.js';
 
 export const attackBehaviours = {
   projectile: {
@@ -220,6 +220,40 @@ export const attackBehaviours = {
         ttl: 0.55, maxTtl: 0.55,
       });
       api.emit('tower:fired', { tower, damageType: tower.stats.damageType });
+    },
+  },
+
+  beam: {
+    tick(tower, dt, api) {
+      let target = tower.state.beamTarget;
+      if (!target || !target.alive || !canTowerTarget(tower, target, api._rawWorld)) {
+        const nearby = api.world.enemiesInRadius(tower.cx, tower.cy, tower.effectiveRange);
+        target = selectTarget(tower, nearby, api._rawWorld);
+        if (tower.state.beamTarget !== target) tower.state.lockTime = 0;
+        tower.state.beamTarget = target || null;
+      }
+      if (!target) return;
+      tower.state.lockTime = (tower.state.lockTime || 0) + dt;
+      const ramp = 1 + tower.state.lockTime * ((tower.stats.rampPerSec || 0.5));
+      const maxRamp = tower.stats.maxRampMult || 3;
+      const mult = Math.min(maxRamp, ramp);
+      tower.state.damageAcc = (tower.state.damageAcc || 0) + dt * (tower.stats.rate || 4);
+      if (tower.state.damageAcc >= 1) {
+        tower.state.damageAcc -= 1;
+        let damageType = tower.stats.damageType;
+        if (tower.stats.adaptiveBeam) {
+          let weakest = 1;
+          for (const [type, resist] of Object.entries(target.resist || {})) {
+            if (resist < weakest) { weakest = resist; damageType = type; }
+          }
+        }
+        const damage = tower.stats.damage * mult;
+        api.damage(target, damage, damageType, { source: tower, piercing: true });
+        tower.def.hooks?.onHit?.(tower, target, api);
+        tower.angle = Math.atan2(target.y - tower.cy, target.x - tower.cx);
+        api.addEffect({ kind: 'beam', x1: tower.cx, y1: tower.cy, x2: target.x, y2: target.y, damageType, ttl: 0.12, maxTtl: 0.12 });
+        api.emit('tower:fired', { tower, damageType });
+      }
     },
   },
 

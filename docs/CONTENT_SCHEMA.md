@@ -20,6 +20,11 @@ Every registered definition is validated at boot by `js/game/validator.js`. Inva
 | `hooks` | `object` | No | `onShoot`, `onHit`, `onUpdate`, `onUpgrade` |
 | `draw` | `function` | Yes | `draw(ctx, tower, time)` in centred 40×40 tile coordinates |
 
+## Act II Statuses, Traits, and Attacks
+- Status IDs may include `grounded`, `marked`, and `emp-jammed`.
+- Enemy traits may include `thief`, `parasite`, `spore-carrier`, `adaptive`, `swooper`, and `shield-aura`.
+- Tower attack type `beam` supports continuous locking, ramped damage, and optional adaptive target resist selection.
+
 ## Enemy (`js/content/enemies/<id>.js`)
 
 | Field | Type | Required | Notes |

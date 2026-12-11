@@ -79,7 +79,24 @@ export function buildRoutes(sector) {
  * In v1 returns the authored polyline route; in future maze mode returns a flow-field route adapter.
  */
 export function getRoute(world, enemy) {
-  return world.routes.get(enemy.routeId) || world.routes.values().next().value;
+  const route = world.routes.get(enemy.routeId) || world.routes.values().next().value;
+  if (!enemy.state?.retreating) return route;
+  if (!enemy.state.reverseRoute) {
+    const reversedWaypoints = [...route.waypoints].reverse();
+    let totalLength = 0;
+    const segments = [];
+    for (let i = 0; i < reversedWaypoints.length - 1; i++) {
+      const a = reversedWaypoints[i];
+      const b = reversedWaypoints[i + 1];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      segments.push({ ax: a[0] + 0.5, ay: a[1] + 0.5, bx: b[0] + 0.5, by: b[1] + 0.5, len, angle: Math.atan2(dy, dx), startDist: totalLength });
+      totalLength += len;
+    }
+    enemy.state.reverseRoute = { id: route.id, from: route.to, to: route.from, waypoints: reversedWaypoints, segments, totalLength: Math.max(0.001, totalLength), airOnly: route.airOnly };
+  }
+  return enemy.state.reverseRoute;
 }
 
 export function sampleRoute(route, distance) {

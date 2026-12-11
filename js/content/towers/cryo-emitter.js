@@ -46,7 +46,7 @@ export default {
       }
     },
   },
-  draw(ctx, tower, time) {
+  draw(ctx, tower, _time) {
     // Rotating crystal snowflake emitter
     ctx.fillStyle = '#0f293a';
     ctx.strokeStyle = '#7dd3fc';
@@ -57,7 +57,7 @@ export default {
     ctx.stroke();
 
     ctx.save();
-    ctx.rotate(time * 0.9);
+    ctx.rotate(_time * 0.9);
     ctx.strokeStyle = tower.flash > 0 ? '#ffffff' : '#bae6fd';
     ctx.lineWidth = 2.2;
     for (let i = 0; i < 6; i++) {

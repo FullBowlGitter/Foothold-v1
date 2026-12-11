@@ -1,7 +1,7 @@
 // js/game/combat.js
 // Unified damage resolution (Section 4.5) and targeting query (Section 4.4 & 4.7).
 
-import { getCorrodeModifiers } from './status.js';
+import { getCorrodeModifiers, getMarkedResistDelta } from './status.js';
 
 /**
  * Pure damage calculation following Section 4.5:
@@ -43,7 +43,7 @@ export function resolveDamage(raw, type, enemy, opts = {}) {
     if (baseResist >= 1) {
       immune = shieldDamage === 0;
     } else {
-      const effectiveResist = baseResist - corrode.resistDelta;
+      const effectiveResist = baseResist - corrode.resistDelta - getMarkedResistDelta(enemy);
       const effectiveArmour = Math.max(0, (enemy.armour || 0) - corrode.armourDelta);
       const afterResist = remainingRaw * (1 - effectiveResist);
       const afterArmour = opts.piercing ? afterResist : afterResist - effectiveArmour;

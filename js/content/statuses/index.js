@@ -5,4 +5,7 @@ export const statuses = [
   { id: 'corrode', name: 'Corrode', stacking: 'stack', defaultDuration: 4.0, maxStacks: 5 },
   { id: 'stun', name: 'Stun', stacking: 'refresh', defaultDuration: 0.8 },
   { id: 'reveal', name: 'Reveal', stacking: 'refresh', defaultDuration: 4.0 },
+  { id: 'grounded', name: 'Grounded', stacking: 'refresh', defaultDuration: 3.5 },
+  { id: 'marked', name: 'Marked', stacking: 'refresh', defaultDuration: 12.0 },
+  { id: 'emp-jammed', name: 'EMP Jammed', stacking: 'refresh', defaultDuration: 3.5 },
 ];

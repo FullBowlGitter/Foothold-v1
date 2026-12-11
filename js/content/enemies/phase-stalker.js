@@ -15,8 +15,8 @@ export default {
       enemy.state.phaseTimer = 0;
     },
   },
-  draw(ctx, enemy, time) {
-    const shimmer = 1 + Math.sin(time * 7 + enemy.id) * 0.06;
+  draw(ctx, enemy, _time) {
+    const shimmer = 1 + Math.sin(_time * 7 + enemy.id) * 0.06;
     ctx.save();
     ctx.rotate(enemy.angle || 0);
     ctx.scale(shimmer, 1);

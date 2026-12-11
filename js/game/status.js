@@ -1,6 +1,5 @@
 // js/game/status.js
-// Status effect definitions & stacking rules (Section 4.6):
-// slow: strongest wins | burn: refreshes | corrode: stacks to cap | stun: refreshes (bosses shorten) | reveal: refreshes
+// Status effect stacking and duration rules.
 
 /** @param {Map<string, object>|null} [statusRegistry] */
 export function applyStatus(target, statusId, opts = {}, statusRegistry = null) {
@@ -12,11 +11,15 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
   const baseDuration = opts.duration ?? def?.defaultDuration ?? 2.0;
   let duration = baseDuration * (1 - resist);
 
-  // Bosses shorten stuns even beyond statusResist if not already immune
-  if (statusId === 'stun' && target.traits?.includes('boss') && resist === 0) {
-    duration *= 0.35;
-  }
+  if (statusId === 'stun' && target.traits?.includes('boss') && resist === 0) duration *= 0.35;
+  if (statusId === 'grounded' && target.traits?.includes('boss')) duration *= 0.5;
+  if (statusId === 'emp-jammed' && target.traits?.includes('boss')) duration *= 0.4;
   if (duration <= 0.02) return false;
+
+  if (statusId === 'grounded' && target.layer === 'air') {
+    target.state.groundedOriginalLayer = target.def?.layer || 'air';
+    target.layer = 'ground';
+  }
 
   const strength = opts.strength ?? def?.defaultStrength ?? 0.3;
   const dps = opts.dps ?? def?.defaultDps ?? 0;
@@ -31,7 +34,6 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
       existing.strength = effStrength;
       existing.remaining = Math.max(existing.remaining, duration);
     } else {
-      // Stronger existing slow remains untouched
       return false;
     }
     return true;
@@ -39,13 +41,7 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
 
   if (statusId === 'corrode') {
     if (!existing) {
-      target.statuses.set(statusId, {
-        id: statusId,
-        strength,
-        remaining: duration,
-        stacks: 1,
-        maxStacks,
-      });
+      target.statuses.set(statusId, { id: statusId, strength, remaining: duration, stacks: 1, maxStacks });
     } else {
       existing.stacks = Math.min(maxStacks, existing.stacks + 1);
       existing.remaining = Math.max(existing.remaining, duration);
@@ -53,16 +49,8 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
     return true;
   }
 
-  // burn, stun, reveal: refresh duration
   if (!existing) {
-    target.statuses.set(statusId, {
-      id: statusId,
-      strength,
-      dps,
-      remaining: duration,
-      stacks: 1,
-      tickAccum: 0,
-    });
+    target.statuses.set(statusId, { id: statusId, strength, dps, remaining: duration, stacks: 1, tickAccum: 0 });
   } else {
     existing.remaining = Math.max(existing.remaining, duration);
     if (dps > existing.dps) existing.dps = dps;
@@ -77,13 +65,14 @@ export function getSpeedMultiplier(enemy) {
   return Math.max(0.15, 1 - slow.strength);
 }
 
+export function getMarkedResistDelta(enemy) {
+  return enemy.statuses.has('marked') ? 0.15 : 0;
+}
+
 export function getCorrodeModifiers(enemy) {
   const corr = enemy.statuses.get('corrode');
   if (!corr) return { armourDelta: 0, resistDelta: 0 };
-  return {
-    armourDelta: corr.stacks * 1.5,
-    resistDelta: corr.stacks * 0.08,
-  };
+  return { armourDelta: corr.stacks * 1.5, resistDelta: corr.stacks * 0.08 };
 }
 
 export function tickStatuses(enemy, dt, api) {
@@ -103,6 +92,7 @@ export function tickStatuses(enemy, dt, api) {
 
     if (st.remaining <= 0) {
       enemy.statuses.delete(id);
+      if (id === 'grounded') enemy.layer = enemy.state.groundedOriginalLayer || enemy.def?.layer || 'ground';
     }
   }
 }

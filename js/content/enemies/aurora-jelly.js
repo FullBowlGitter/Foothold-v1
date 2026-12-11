@@ -15,11 +15,11 @@ export default {
   bounty: 9,
   traits: ['cloaked', 'shielded', 'phasing'],
   hooks: {},
-  draw(ctx, enemy, time) {
-    const bob = Math.sin(time * 4 + enemy.id) * 2;
+  draw(ctx, enemy, _time) {
+    const bob = Math.sin(_time * 4 + enemy.id) * 2;
     ctx.save();
     ctx.translate(0, bob);
-    ctx.globalAlpha = 0.62 + 0.18 * Math.sin(time * 3 + enemy.id);
+    ctx.globalAlpha = 0.62 + 0.18 * Math.sin(_time * 3 + enemy.id);
     ctx.fillStyle = 'rgba(167, 139, 250, 0.32)';
     ctx.strokeStyle = '#c4b5fd';
     ctx.lineWidth = 2;
@@ -35,7 +35,7 @@ export default {
     for (let i = -1; i <= 1; i++) {
       ctx.beginPath();
       ctx.moveTo(i * 5, 4);
-      ctx.quadraticCurveTo(i * 7 + Math.sin(time * 5 + i) * 2, 11, i * 6, 15);
+      ctx.quadraticCurveTo(i * 7 + Math.sin(_time * 5 + i) * 2, 11, i * 6, 15);
       ctx.stroke();
     }
     ctx.fillStyle = enemy.shield > 0 ? '#e0f2fe' : '#a78bfa';

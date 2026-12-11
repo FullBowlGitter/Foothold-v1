@@ -11,8 +11,8 @@ export default {
   bounty: 4,
   traits: ['armoured'],
   hooks: {},
-  draw(ctx, enemy, time) {
-    const pulse = 1 + Math.sin(time * 9 + enemy.id) * 0.05;
+  draw(ctx, enemy, _time) {
+    const pulse = 1 + Math.sin(_time * 9 + enemy.id) * 0.05;
     ctx.save();
     ctx.rotate(enemy.angle || 0);
     ctx.scale(pulse, pulse);

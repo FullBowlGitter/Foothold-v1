@@ -12,10 +12,10 @@ export default {
   bounty: 2,
   traits: ['swarm'],
   hooks: {},
-  draw(ctx, enemy, time) {
+  draw(ctx, enemy, _time) {
     ctx.save();
     ctx.rotate(enemy.angle || 0);
-    const wiggle = Math.sin(time * 18 + enemy.id) * 2;
+    const wiggle = Math.sin(_time * 18 + enemy.id) * 2;
     ctx.strokeStyle = '#9be564';
     ctx.lineWidth = 1.6;
     ctx.beginPath();

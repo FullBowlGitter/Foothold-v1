@@ -17,7 +17,7 @@ export default {
   },
   unlock: 'start',
   hooks: {},
-  draw(ctx, tower, time) {
+  draw(ctx, tower, _time) {
     ctx.fillStyle = '#15242c';
     ctx.strokeStyle = '#38d9f5';
     ctx.lineWidth = 2;
@@ -29,7 +29,7 @@ export default {
     ctx.moveTo(0, 7);
     ctx.lineTo(0, -13);
     ctx.stroke();
-    const pulse = 4 + (Math.sin(time * 2.5) + 1) * 2;
+    const pulse = 4 + (Math.sin(_time * 2.5) + 1) * 2;
     ctx.beginPath();
     ctx.arc(0, -13, pulse, Math.PI, Math.PI * 2);
     ctx.stroke();

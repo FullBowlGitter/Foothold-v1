@@ -28,7 +28,7 @@ export default {
   },
   unlock: 'start',
   hooks: {},
-  draw(ctx, tower, time) {
+  draw(ctx, tower, _time) {
     ctx.fillStyle = '#1b2b20';
     ctx.strokeStyle = tower.isVein ? '#facc15' : '#9be564';
     ctx.lineWidth = 2;
@@ -39,7 +39,7 @@ export default {
 
     // Spinning harvest core
     ctx.save();
-    ctx.rotate(time * 1.4);
+    ctx.rotate(_time * 1.4);
     ctx.strokeStyle = '#facc15';
     ctx.lineWidth = 2;
     ctx.strokeRect(-7, -7, 14, 14);

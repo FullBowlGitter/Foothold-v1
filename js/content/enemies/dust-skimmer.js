@@ -8,8 +8,8 @@ export default {
   bounty: 8,
   traits: ['fast'],
   hooks: {},
-  draw(ctx, enemy, time) {
-    const bank = 0.12 * Math.sin(time * 6 + enemy.id);
+  draw(ctx, enemy, _time) {
+    const bank = 0.12 * Math.sin(_time * 6 + enemy.id);
     ctx.save();
     ctx.rotate((enemy.angle || 0) + bank);
     ctx.fillStyle = '#704b25';

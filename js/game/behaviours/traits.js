@@ -61,6 +61,92 @@ export const traitBehaviours = {
     },
   },
 
+  thief: {
+    onReachOutpost(enemy, outpost, api) {
+      if (enemy.state.retreating || enemy.statuses.has('emp-jammed')) return;
+      enemy.state.retreating = true;
+      enemy.state.stolenCargo = api.stealCredits(enemy.threat * 15);
+      enemy.alive = true;
+      enemy.reachedOutpost = false;
+      enemy.distance = 0;
+      api.emit('enemy:escaped', { enemy, stolen: enemy.state.stolenCargo });
+    },
+    onDeath(enemy, api) {
+      if (!enemy.state.retreating) return;
+      const bonusRate = api.world.techBonuses?.bountyProtocols ? 1 : 0.5;
+      api.addCredits(enemy.state.stolenCargo + Math.round(enemy.bounty * bonusRate), enemy.x, enemy.y);
+    },
+  },
+
+  parasite: {
+    onDeath(enemy, api) {
+      if (enemy.statuses.has('burn') || enemy.statuses.has('emp-jammed')) return;
+      let nearest = null;
+      let nearestDist = Infinity;
+      for (const tower of api.world.towers) {
+        const d = Math.hypot(tower.cx - enemy.x, tower.cy - enemy.y);
+        if (d <= 2.2 && d < nearestDist) { nearest = tower; nearestDist = d; }
+      }
+      if (nearest) api.debuffTowerRate(nearest, 0.6, 5);
+    },
+  },
+
+  'spore-carrier': {
+    onDeath(enemy, api) {
+      if (enemy.statuses.has('burn')) return;
+      let best = null;
+      let bestDist = Infinity;
+      for (let y = Math.max(0, Math.floor(enemy.y - 1.5)); y <= Math.min(api.world.rows - 1, Math.ceil(enemy.y + 1.5)); y++) {
+        for (let x = Math.max(0, Math.floor(enemy.x - 1.5)); x <= Math.min(api.world.cols - 1, Math.ceil(enemy.x + 1.5)); x++) {
+          const d = Math.hypot(x - enemy.x, y - enemy.y);
+          if (d <= 1.5 && api.world.isTileFreeForHazard(x, y)) {
+            if (d < bestDist) { best = { x, y }; bestDist = d; }
+          }
+        }
+      }
+      if (best) api.toggleDynamicBlock(best.x, best.y, true);
+    },
+  },
+
+  adaptive: {
+    onDamaged(enemy, amount, type) {
+      const threshold = enemy.maxHp * 0.25;
+      enemy.state.damageChunk = (enemy.state.damageChunk || 0) + amount;
+      if (enemy.state.damageChunk < threshold) return;
+      enemy.state.damageChunk %= threshold;
+      enemy.resist[type] = (enemy.resist[type] || 0) + 0.40;
+      enemy.state.adaptedType = type;
+      const weakTypes = ['kinetic','energy','thermal','cryo','explosive','toxic'].filter((t) => t !== type);
+      const weak = weakTypes[Math.floor((enemy.state.adaptiveIndex || 0) % weakTypes.length)];
+      enemy.state.adaptiveIndex = (enemy.state.adaptiveIndex || 0) + 1;
+      enemy.resist[weak] = (enemy.resist[weak] || 0) - 0.25;
+    },
+  },
+
+  swooper: {
+    onUpdate(enemy, _dt) {
+      if (enemy.alive && enemy.hp <= enemy.maxHp * 0.5 && !enemy.state.dived) {
+        enemy.state.dived = true;
+        enemy.layer = 'ground';
+        enemy.speed *= 1.35;
+        enemy.armour += 3;
+      }
+    },
+  },
+
+  'shield-aura': {
+    onUpdate(enemy, dt, api) {
+      if (enemy.statuses.has('emp-jammed')) return;
+      enemy.state.auraTimer = (enemy.state.auraTimer || 0) + dt;
+      if (enemy.state.auraTimer < 4.5) return;
+      enemy.state.auraTimer = 0;
+      for (const ally of api.world.enemiesInRadius(enemy.x, enemy.y, 2.2)) {
+        if (!ally.alive) continue;
+        ally.shield = Math.min(ally.maxShield, ally.shield + 35);
+      }
+    },
+  },
+
   splitter: {
     onDeath(enemy, api) {
       const childId = enemy.def.splitInto;

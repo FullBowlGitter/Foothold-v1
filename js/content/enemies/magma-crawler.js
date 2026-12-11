@@ -11,8 +11,8 @@ export default {
   bounty: 9,
   traits: [],
   hooks: {},
-  draw(ctx, enemy, time) {
-    const glow = 0.8 + 0.2 * Math.sin(time * 8 + enemy.id);
+  draw(ctx, enemy, _time) {
+    const glow = 0.8 + 0.2 * Math.sin(_time * 8 + enemy.id);
     ctx.save();
     ctx.rotate(enemy.angle || 0);
     ctx.fillStyle = '#3a1712';

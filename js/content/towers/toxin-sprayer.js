@@ -21,7 +21,7 @@ export default {
       api.applyStatus(target, 'corrode', { duration: tower.stats.corrodeDuration || 4 });
     },
   },
-  draw(ctx, tower, time) {
+  draw(ctx, tower, _time) {
     ctx.fillStyle = '#17251c';
     ctx.strokeStyle = '#84cc16';
     ctx.lineWidth = 2;
@@ -29,7 +29,7 @@ export default {
     ctx.strokeRect(-12, -12, 24, 24);
     ctx.fillStyle = tower.flash > 0 ? '#ecfccb' : '#84cc16';
     for (let i = 0; i < 3; i++) {
-      const a = time * 0.8 + i * (Math.PI * 2 / 3);
+      const a = _time * 0.8 + i * (Math.PI * 2 / 3);
       ctx.beginPath();
       ctx.arc(Math.cos(a) * 6, Math.sin(a) * 6, 4, 0, Math.PI * 2);
       ctx.fill();

@@ -11,8 +11,8 @@ export default {
   bounty: 10,
   traits: ['cloaked'],
   hooks: {},
-  draw(ctx, enemy, time) {
-    const flicker = 0.84 + Math.sin(time * 9 + enemy.id) * 0.08;
+  draw(ctx, enemy, _time) {
+    const flicker = 0.84 + Math.sin(_time * 9 + enemy.id) * 0.08;
     ctx.save();
     ctx.rotate(enemy.angle || 0);
     ctx.globalAlpha *= flicker;

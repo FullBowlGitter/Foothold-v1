@@ -11,8 +11,8 @@ export default {
   bounty: 7,
   traits: [],
   hooks: {},
-  draw(ctx, enemy, time) {
-    const bob = Math.sin(time * 7 + enemy.id) * 2;
+  draw(ctx, enemy, _time) {
+    const bob = Math.sin(_time * 7 + enemy.id) * 2;
     ctx.save();
     ctx.translate(0, bob);
     ctx.rotate(enemy.angle || 0);

@@ -111,4 +111,17 @@ export const techNodes = [
     requires: ['sirocco-transit'],
     description: 'Plots the Meridian’s final transfer orbit to Gloam.',
   },
+
+  { id: 'outer-relay-jump', name: 'Outer Relay Jump', category: 'Navigation', cost: 60, requires: ['tier3-mastery'], description: 'Unlocks orbital transit to Worlds 6–10.' },
+  { id: 'amphibious-footings', name: 'Amphibious Footings', category: 'Economy', cost: 45, requires: ['outer-relay-jump'], effects: { fabricatorIncomeMult: 1.15, highGroundRangeMult: 1.20 }, description: 'Fabricators gain 15% income and high ground grants 20% range.' },
+  { id: 'solar-flare-unlock', name: 'Solar Flare', category: 'Orbital', cost: 50, requires: ['outer-relay-jump'], description: 'Unlocks the Solar Flare orbital ability.' },
+  { id: 'thermal-toxic-catalysts', name: 'Bio-Thermal Catalysts', category: 'Combat', cost: 55, requires: ['solar-flare-unlock'], effects: { burnDurationMult: 1.25, corrodeDurationMult: 1.25 }, description: 'Burn and corrode durations increase by 25%.' },
+  { id: 'magneto-pulse-unlock', name: 'Magneto-Pulse', category: 'Orbital', cost: 60, requires: ['outer-relay-jump'], description: 'Unlocks the Magneto-Pulse orbital ability.' },
+  { id: 'faraday-hardening', name: 'Faraday Hardening', category: 'Defence', cost: 55, requires: ['magneto-pulse-unlock'], effects: { towerDisableDurationMult: 0.70 }, description: 'Tower disable durations are reduced by 30%.' },
+  { id: 'overclock-uplink-unlock', name: 'Overclock Uplink', category: 'Orbital', cost: 65, requires: ['faraday-hardening'], description: 'Unlocks the Overclock Uplink orbital ability.' },
+  { id: 'nanite-reclaimer-unlock', name: 'Nanite Reclaimer', category: 'Orbital', cost: 70, requires: ['amphibious-footings'], description: 'Unlocks the Nanite Reclaimer orbital ability.' },
+  { id: 'anti-air-telemetry', name: 'Sky-Grid Telemetry', category: 'Combat', cost: 60, requires: ['magneto-pulse-unlock'], effects: { airDamageMult: 1.08, groundedDurationFlat: 1 }, description: 'Air-targeting towers gain 8% damage and grounded lasts 1 second longer.' },
+  { id: 'bounty-protocols', name: 'Bounty Protocols', category: 'Economy', cost: 65, requires: ['amphibious-footings'], effects: { bountyProtocols: 1 }, description: 'Recovered thief cargo grants 100% bonus bounty.' },
+  { id: 'prism-harmonics', name: 'Prism Harmonics', category: 'Combat', cost: 75, requires: ['thermal-toxic-catalysts','anti-air-telemetry'], effects: { beamRampMult: 1.20, markedResistDelta: -0.20 }, description: 'Beam towers ramp faster and marked resistance shred increases.' },
+  { id: 'meridian-aegis', name: 'Meridian Aegis', category: 'Defence', cost: 90, requires: ['prism-harmonics','overclock-uplink-unlock'], effects: { criticalIntegrityFlat: 5 }, description: 'Critical outposts start with 5 additional integrity.' },
 ];

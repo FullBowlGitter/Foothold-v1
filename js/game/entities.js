@@ -148,7 +148,7 @@ export function createTower(def, gx, gy, tileChar, techBonuses = {}) {
     targets: [...(def.targets || [])],
     detects: [...(def.detects || [])],
     targetingMode: def.attack?.type === 'economy' || def.attack?.type === 'none' ? null : 'first',
-    effectiveRange: baseRange * (isHighGround ? 1.15 : 1),
+    effectiveRange: baseRange * (isHighGround ? (techBonuses.highGroundRangeMult || 1.15) : 1),
     rangeBuff: 1,
     rateBuff: 1,
     cooldown: 0,
@@ -159,6 +159,8 @@ export function createTower(def, gx, gy, tileChar, techBonuses = {}) {
     angle: 0,
     flash: 0,
     disabledTimer: 0,
+    debuffTimer: 0,
+    debuffRateMult: 1,
     state: {},
   };
 }

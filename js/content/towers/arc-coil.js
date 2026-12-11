@@ -28,7 +28,7 @@ export default {
   },
   unlock: 'start',
   hooks: {},
-  draw(ctx, tower, time) {
+  draw(ctx, tower, _time) {
     // Triangular pylon base
     ctx.fillStyle = '#122634';
     ctx.strokeStyle = '#38d9f5';
@@ -45,7 +45,7 @@ export default {
     ctx.stroke();
 
     // Inner coil rings
-    const pulse = 0.85 + 0.15 * Math.sin(time * 6);
+    const pulse = 0.85 + 0.15 * Math.sin(_time * 6);
     ctx.strokeStyle = '#7dd3fc';
     ctx.lineWidth = 2;
     ctx.beginPath();

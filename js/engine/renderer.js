@@ -621,6 +621,15 @@ export class Renderer {
         );
         ctx.closePath();
         ctx.fill();
+      } else if (fx.kind === 'beam') {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.moveTo(ox + fx.x1 * ts, oy + fx.y1 * ts);
+        ctx.lineTo(ox + fx.x2 * ts, oy + fx.y2 * ts);
+        ctx.stroke();
       } else if (fx.kind === 'ring') {
         const r = fx.radius * (1 - frac * 0.45) * ts;
         ctx.strokeStyle = col;

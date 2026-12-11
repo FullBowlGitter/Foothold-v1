@@ -399,6 +399,7 @@ class GameSession {
         this.infoPanel.refreshLive();
       },
     });
+    this.hud.syncSpeed(this.loop.speed);
 
     this._wireAudioAndEvents();
     this._wireModals();

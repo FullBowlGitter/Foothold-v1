@@ -60,26 +60,35 @@ export function resolveDamage(raw, type, enemy, opts = {}) {
 }
 
 /**
+ * Shared concealment check for targeting, rendering, and inspection.
+ */
+export function isEnemyVisible(enemy, world, detects = []) {
+  if (!enemy) return false;
+  if (enemy.cloaked && !enemy.statuses.has('reveal')
+    && !detects.includes('cloaked')
+    && !world.isDetectedAt(enemy.x, enemy.y, 'cloaked')) {
+    return false;
+  }
+  if (enemy.burrowed
+    && !detects.includes('burrowed')
+    && !world.isDetectedAt(enemy.x, enemy.y, 'burrowed')) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Single authoritative targeting check (Section 4.7).
  */
-export function canTowerTarget(tower, enemy, world) {
+export function canTowerAffect(tower, enemy, world) {
   if (!enemy || !enemy.alive) return false;
   if (!tower.targets.includes(enemy.layer)) return false;
+  if (world.hazards?.canTarget && !world.hazards.canTarget(tower, enemy)) return false;
+  return isEnemyVisible(enemy, world, tower.detects);
+}
 
-  // Cloaked check: targetable if tower detects cloaked, enemy has reveal status, or another detector covers it
-  if (enemy.cloaked && !enemy.statuses.has('reveal')) {
-    const selfDetects = tower.detects.includes('cloaked');
-    const coveredByDetector = selfDetects || world.isDetectedAt(enemy.x, enemy.y, 'cloaked');
-    if (!coveredByDetector) return false;
-  }
-
-  // Burrowed check
-  if (enemy.burrowed) {
-    const selfDetects = tower.detects.includes('burrowed');
-    const coveredByDetector = selfDetects || world.isDetectedAt(enemy.x, enemy.y, 'burrowed');
-    if (!coveredByDetector) return false;
-  }
-
+export function canTowerTarget(tower, enemy, world) {
+  if (!canTowerAffect(tower, enemy, world)) return false;
   const dx = enemy.x - tower.cx;
   const dy = enemy.y - tower.cy;
   const distSq = dx * dx + dy * dy;

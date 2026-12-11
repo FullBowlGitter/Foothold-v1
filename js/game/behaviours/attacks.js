@@ -1,7 +1,7 @@
 // js/game/behaviours/attacks.js
 // Reusable tower attack behaviour modules. New attack types register here.
 
-import { canTowerTarget } from '../combat.js';
+import { canTowerAffect, canTowerTarget } from '../combat.js';
 
 export const attackBehaviours = {
   projectile: {
@@ -78,7 +78,7 @@ export const attackBehaviours = {
         let bestDist = Infinity;
         for (const cand of nearby) {
           if (hitSet.has(cand.id) || !cand.alive) continue;
-          if (!tower.targets.includes(cand.layer)) continue;
+          if (!canTowerTarget(tower, cand, api._rawWorld)) continue;
           const d = Math.hypot(cand.x - current.x, cand.y - current.y);
           if (d < bestDist) {
             bestDist = d;
@@ -137,6 +137,89 @@ export const attackBehaviours = {
         });
         api.emit('tower:fired', { tower, damageType: tower.stats.damageType });
       }
+    },
+  },
+
+  cone: {
+    fire(tower, target, api) {
+      const angle = Math.atan2(target.y - tower.cy, target.x - tower.cx);
+      const halfCone = (tower.stats.coneAngle || 1.05) / 2;
+      let hitAny = false;
+      const nearby = api.world.enemiesInRadius(tower.cx, tower.cy, tower.effectiveRange);
+      for (const enemy of nearby) {
+        if (!canTowerTarget(tower, enemy, api._rawWorld)) continue;
+        const bearing = Math.atan2(enemy.y - tower.cy, enemy.x - tower.cx);
+        const delta = Math.atan2(Math.sin(bearing - angle), Math.cos(bearing - angle));
+        if (Math.abs(delta) > halfCone) continue;
+        hitAny = true;
+        api.damage(enemy, tower.stats.damage, tower.stats.damageType, { source: tower });
+        tower.def.hooks?.onHit?.(tower, enemy, api);
+      }
+      if (hitAny) {
+        tower.angle = angle;
+        api.addEffect({
+          kind: 'cone', x: tower.cx, y: tower.cy, angle,
+          radius: tower.effectiveRange, spread: tower.stats.coneAngle || 1.05,
+          damageType: tower.stats.damageType, ttl: 0.16, maxTtl: 0.16,
+        });
+        api.emit('tower:fired', { tower, damageType: tower.stats.damageType });
+      }
+    },
+  },
+
+  line: {
+    fire(tower, target, api) {
+      const angle = Math.atan2(target.y - tower.cy, target.x - tower.cx);
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      const width = tower.stats.beamWidth || 0.45;
+      const nearby = api.world.enemiesInRadius(tower.cx, tower.cy, tower.effectiveRange);
+      let hitAny = false;
+      for (const enemy of nearby) {
+        if (!canTowerTarget(tower, enemy, api._rawWorld)) continue;
+        const ex = enemy.x - tower.cx;
+        const ey = enemy.y - tower.cy;
+        const along = ex * dx + ey * dy;
+        const across = Math.abs(ex * dy - ey * dx);
+        if (along < 0 || along > tower.effectiveRange || across > width) continue;
+        hitAny = true;
+        api.damage(enemy, tower.stats.damage, tower.stats.damageType, {
+          source: tower,
+          piercing: Boolean(tower.stats.piercing),
+        });
+        tower.def.hooks?.onHit?.(tower, enemy, api);
+      }
+      if (hitAny) {
+        tower.angle = angle;
+        const end = {
+          x: tower.cx + dx * tower.effectiveRange,
+          y: tower.cy + dy * tower.effectiveRange,
+        };
+        api.addEffect({
+          kind: 'lightning', points: [{ x: tower.cx, y: tower.cy }, end],
+          damageType: tower.stats.damageType, ttl: 0.12, maxTtl: 0.12,
+        });
+        api.emit('tower:fired', { tower, damageType: tower.stats.damageType });
+      }
+    },
+  },
+
+  cloud: {
+    fire(tower, target, api) {
+      const radius = tower.stats.cloudRadius || 1.1;
+      const targets = api.world.enemiesInRadius(target.x, target.y, radius);
+      for (const enemy of targets) {
+        if (!canTowerAffect(tower, enemy, api._rawWorld)) continue;
+        api.damage(enemy, tower.stats.damage, tower.stats.damageType, { source: tower });
+        tower.def.hooks?.onHit?.(tower, enemy, api);
+      }
+      tower.angle = Math.atan2(target.y - tower.cy, target.x - tower.cx);
+      api.addEffect({
+        kind: 'blast', x: target.x, y: target.y, radius,
+        damageType: tower.stats.damageType, color: '#84cc16',
+        ttl: 0.55, maxTtl: 0.55,
+      });
+      api.emit('tower:fired', { tower, damageType: tower.stats.damageType });
     },
   },
 

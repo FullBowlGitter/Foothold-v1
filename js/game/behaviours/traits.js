@@ -3,6 +3,7 @@
 
 export const traitBehaviours = {
   swarm: {},
+  cloaked: {},
   armoured: {},
   fast: {},
   boss: {},

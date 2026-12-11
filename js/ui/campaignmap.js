@@ -2,6 +2,7 @@
 // M3 Campaign Layer: Orbit View (5 planets) and Planet Map (sector nodes, stars, difficulty, 3-star modifiers).
 
 import { getRequiredContext, getRequiredElement } from '../engine/dom.js';
+import { isPlanetUnlocked } from '../game/unlocks.js';
 function appendStatChip(container, text) {
   const chip = document.createElement('span');
   chip.className = 'stat-chip';
@@ -41,7 +42,8 @@ export class OrbitView {
 
     this.canvas.addEventListener('pointerdown', this._onClickCanvas);
     this.btnLand.addEventListener('click', () => {
-      if (this.selectedPlanet && !this.selectedPlanet.comingSoon) {
+      if (this.selectedPlanet && isPlanetUnlocked(this.selectedPlanet, this.getSave().unlockedTech)
+        && !this.selectedPlanet.comingSoon) {
         this.cb.onEnterPlanet(this.selectedPlanet.id);
       }
     });
@@ -83,15 +85,21 @@ export class OrbitView {
     this.elName.textContent = p.name;
     this.elBlurb.textContent = p.blurb;
     this.elStats.replaceChildren();
+    const unlocked = isPlanetUnlocked(p, save.unlockedTech);
     if (p.comingSoon) {
       appendStatChip(this.elStats, 'Status: Orbital Survey Pending');
+    } else if (!unlocked) {
+      const gate = this.registry.tech.get(p.unlock);
+      appendStatChip(this.elStats, `Requires: ${gate?.name || p.unlock}`);
     } else {
       appendStatChip(this.elStats, `Sectors: ${secured}/${sectors.length}`);
       appendStatChip(this.elStats, `Stars: ${totalStars}/${sectors.length * 3} ★`);
     }
 
-    this.btnLand.disabled = Boolean(p.comingSoon);
-    this.btnLand.textContent = p.comingSoon ? 'Coming in M4 / M5' : `Open ${p.name} Map`;
+    this.btnLand.disabled = Boolean(p.comingSoon) || !unlocked;
+    this.btnLand.textContent = p.comingSoon
+      ? 'Coming in M4 / M5'
+      : unlocked ? `Open ${p.name} Map` : 'Planet Locked';
   }
 
   _onClickCanvas(e) {
@@ -147,7 +155,8 @@ export class OrbitView {
     for (const p of planets) {
       const orb = p.orbit || { distance: 0.3, angle: 0, size: 1, colour: '#9be564' };
       const rOrbit = maxR * orb.distance;
-      ctx.strokeStyle = p.comingSoon ? 'rgba(142, 169, 184, 0.14)' : 'rgba(155, 229, 100, 0.3)';
+      const unlocked = isPlanetUnlocked(p, this.getSave().unlockedTech);
+      ctx.strokeStyle = p.comingSoon || !unlocked ? 'rgba(142, 169, 184, 0.14)' : 'rgba(155, 229, 100, 0.3)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(cx, cy, rOrbit, 0, Math.PI * 2);
@@ -168,12 +177,12 @@ export class OrbitView {
       }
 
       ctx.save();
-      if (!p.comingSoon) {
+      if (!p.comingSoon && unlocked) {
         ctx.shadowColor = orb.colour;
         ctx.shadowBlur = 14;
       }
       ctx.fillStyle = orb.colour;
-      ctx.globalAlpha = p.comingSoon ? 0.48 : 1;
+      ctx.globalAlpha = p.comingSoon || !unlocked ? 0.48 : 1;
       ctx.beginPath();
       ctx.arc(px, py, pr, 0, Math.PI * 2);
       ctx.fill();

@@ -4,23 +4,31 @@
 
 import { isSafeContentId } from '../engine/content-id.js';
 import { attackBehaviours } from './behaviours/attacks.js';
+import { traitBehaviours } from './behaviours/traits.js';
+import { sampleSegmentTiles } from './pathing.js';
 
 const VALID_TILES = new Set(['.', '#', '~', '^', '*']);
 const VALID_LAYERS = new Set(['ground', 'air']);
 const VALID_DMG_TYPES = new Set(['kinetic', 'energy', 'thermal', 'cryo', 'explosive', 'toxic', 'none']);
 const VALID_ATTACK_TYPES = new Set(Object.keys(attackBehaviours));
+const VALID_TRAITS = new Set(Object.keys(traitBehaviours));
 const VALID_TARGETING = new Set(['instant', 'point']);
 const VALID_DIFFICULTIES = new Set(['settler', 'pioneer', 'veteran']);
 
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const asArray = (value) => Array.isArray(value) ? value : [];
 const finiteNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+const positiveStats = ['coneAngle', 'beamWidth', 'cloudRadius', 'auraRadius', 'burnDps', 'burnDuration', 'auraRangeBuff', 'auraRateBuff'];
 
 export function validateContent(manifest) {
   const errors = [];
   const push = (file, field, expected) => errors.push({ file, field, expected });
 
   const manifests = isRecord(manifest) ? manifest : {};
+  if (manifests.schemaVersion !== undefined
+    && (!Number.isInteger(manifests.schemaVersion) || manifests.schemaVersion < 1)) {
+    push('manifest', 'schemaVersion', 'positive integer');
+  }
   const collections = {};
   for (const key of ['towers', 'enemies', 'projectiles', 'statuses', 'tech', 'abilities', 'planets', 'sectors', 'modifiers']) {
     if (Array.isArray(manifests[key])) collections[key] = manifests[key];
@@ -87,6 +95,11 @@ export function validateContent(manifest) {
         if (!finiteNumber(t.stats[field]) || t.stats[field] < 0) push(file, `stats.${field}`, 'finite number >= 0');
       }
       if (!VALID_DMG_TYPES.has(t.stats.damageType)) push(file, 'stats.damageType', `one of ${[...VALID_DMG_TYPES].join(', ')}`);
+      for (const field of positiveStats) {
+        if (t.stats[field] !== undefined && (!finiteNumber(t.stats[field]) || t.stats[field] <= 0)) {
+          push(file, `stats.${field}`, 'finite number > 0');
+        }
+      }
     }
     if (!isRecord(t.attack) || !VALID_ATTACK_TYPES.has(t.attack.type)) {
       push(file, 'attack.type', `registered attack type (${[...VALID_ATTACK_TYPES].join(', ')})`);
@@ -112,6 +125,18 @@ export function validateContent(manifest) {
           if (!isRecord(upgrade) || !upgrade.name || typeof upgrade.name !== 'string') push(file, `${path}.name`, 'non-empty string');
           if (!upgrade || !finiteNumber(upgrade.cost) || upgrade.cost < 0) push(file, `${path}.cost`, 'finite number >= 0');
           if (upgrade && !isRecord(upgrade.stats)) push(file, `${path}.stats`, 'stats object');
+          if (isRecord(upgrade?.stats)) {
+            for (const field of ['range', 'damage', 'rate']) {
+              if (upgrade.stats[field] !== undefined && (!finiteNumber(upgrade.stats[field]) || upgrade.stats[field] < 0)) {
+                push(file, `${path}.stats.${field}`, 'finite number >= 0');
+              }
+            }
+            for (const field of positiveStats) {
+              if (upgrade.stats[field] !== undefined && (!finiteNumber(upgrade.stats[field]) || upgrade.stats[field] <= 0)) {
+                push(file, `${path}.stats.${field}`, 'finite number > 0');
+              }
+            }
+          }
         }
       }
     }
@@ -133,10 +158,35 @@ export function validateContent(manifest) {
       if (e[field] !== undefined && (!finiteNumber(e[field]) || e[field] < 0)) push(file, field, 'finite number >= 0');
     }
     if (e.traits !== undefined && !Array.isArray(e.traits)) push(file, 'traits', 'array of behaviour names');
+    else for (const trait of asArray(e.traits)) {
+      if (!VALID_TRAITS.has(trait)) push(file, 'traits', `registered trait (unknown "${trait}")`);
+    }
+    const isSplitter = asArray(e.traits).includes('splitter');
+    if (isSplitter && (!e.splitInto || typeof e.splitInto !== 'string')) {
+      push(file, 'splitInto', 'registered child enemy id for splitter trait');
+    } else if (e.splitInto !== undefined && typeof e.splitInto !== 'string') {
+      push(file, 'splitInto', 'enemy id string');
+    }
+    if (e.splitCount !== undefined && (!Number.isInteger(e.splitCount) || e.splitCount <= 0)) {
+      push(file, 'splitCount', 'positive integer');
+    }
+    if (e.spawnIds !== undefined && (!Array.isArray(e.spawnIds) || e.spawnIds.some((id) => typeof id !== 'string' || !id))) {
+      push(file, 'spawnIds', 'array of non-empty enemy id strings or undefined');
+    }
     if (e.resist !== undefined && !isRecord(e.resist)) push(file, 'resist', 'damage resistance object');
     if (e.statusResist !== undefined && !isRecord(e.statusResist)) push(file, 'statusResist', 'status resistance object');
     if (typeof e.draw !== 'function') push(file, 'draw', 'function(ctx, enemy, time)');
     if (e.hooks !== undefined && !isRecord(e.hooks)) push(file, 'hooks', 'object or undefined');
+  }
+
+  for (const e of collections.enemies) {
+    const file = `js/content/enemies/${e?.id || 'unknown'}.js`;
+    if (typeof e?.splitInto === 'string' && !enemyIds.has(e.splitInto)) {
+      push(file, 'splitInto', `registered enemy id (unknown "${e.splitInto}")`);
+    }
+    for (const spawnId of asArray(e?.spawnIds)) {
+      if (!enemyIds.has(spawnId)) push(file, 'spawnIds', `registered enemy id (unknown "${spawnId}")`);
+    }
   }
 
   for (const n of collections.tech) {
@@ -182,6 +232,9 @@ export function validateContent(manifest) {
     }
     validateUniqueStringId(p, planetIds, null, file);
     if (!p.name || typeof p.name !== 'string') push(file, 'name', 'non-empty string');
+    if (p.unlock && p.unlock !== 'start' && !techIds.has(p.unlock)) {
+      push(file, 'unlock', `existing tech id or "start" (unknown "${p.unlock}")`);
+    }
     if (!p.blurb || typeof p.blurb !== 'string') push(file, 'blurb', 'non-empty string');
     if (!isRecord(p.palette) || ['ground', 'path', 'accent', 'sky'].some((key) => !p.palette[key])) {
       push(file, 'palette', 'object with ground, path, accent and sky colours');
@@ -194,6 +247,9 @@ export function validateContent(manifest) {
       for (const [id, def] of Object.entries(p.hazardDefs)) {
         hazardIds.add(id);
         if (!def?.name || typeof def.name !== 'string' || typeof def.onUpdate !== 'function') push(file, `hazardDefs.${id}`, 'hazard with name and onUpdate function');
+        if (def?.canTarget !== undefined && typeof def.canTarget !== 'function') {
+          push(file, `hazardDefs.${id}.canTarget`, 'function(hazard, tower, enemy) or undefined');
+        }
       }
     }
     if (p.drawTerrain !== undefined && typeof p.drawTerrain !== 'function') push(file, 'drawTerrain', 'function(ctx, grid, palette, rng)');
@@ -208,7 +264,7 @@ export function validateContent(manifest) {
     validateUniqueStringId(s, sectorIds, null, file);
     if (!planetIds.has(s.planet)) push(file, 'planet', `existing planet id (unknown "${s.planet}")`);
     if (!s.name || typeof s.name !== 'string') push(file, 'name', 'non-empty string');
-    if (!Array.isArray(s.mapPos) || s.mapPos.length !== 2 || s.mapPos.some((v) => !finiteNumber(v) || v < 0 || v > 1)) push(file, 'mapPos', '[x, y] normalized to 0..1');
+    if (!Array.isArray(s.mapPos) || s.mapPos.length !== 2 || s.mapPos.some((v) => !finiteNumber(v) || v < 0 || v > 1)) push(file, 'mapPos', '[x, y] normalised to 0..1');
     if (!finiteNumber(s.startingCredits) || s.startingCredits < 0) push(file, 'startingCredits', 'finite number >= 0');
     if (s.researchReward !== undefined && (!finiteNumber(s.researchReward) || s.researchReward < 0)) push(file, 'researchReward', 'finite number >= 0');
     if (s.prepTime !== undefined && (!finiteNumber(s.prepTime) || s.prepTime < 0)) push(file, 'prepTime', 'finite number >= 0');
@@ -265,7 +321,17 @@ export function validateContent(manifest) {
       for (let i = 0; i < p.waypoints.length; i++) {
         const point = p.waypoints[i];
         if (!inBounds(point)) push(file, `paths.${p.id}.waypoints[${i}]`, `point inside ${cols}x${rows} grid`);
-        else if (!p.airOnly && ['#', '~'].includes(s.grid[point[1]][point[0]])) push(file, `paths.${p.id}.waypoints[${i}]`, `walkable tile (got "${s.grid[point[1]][point[0]]}")`);
+      }
+      if (!p.airOnly) {
+        for (let i = 0; i < p.waypoints.length - 1; i++) {
+          const a = p.waypoints[i];
+          const b = p.waypoints[i + 1];
+          if (!inBounds(a) || !inBounds(b)) continue;
+          for (const [x, y] of sampleSegmentTiles(a, b)) {
+            const tile = s.grid[y][x];
+            if (['#', '~'].includes(tile)) push(file, `paths.${p.id}.segments[${i}].tile[${x},${y}]`, `walkable tile (got "${tile}")`);
+          }
+        }
       }
     }
 

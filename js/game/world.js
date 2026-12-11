@@ -6,7 +6,7 @@ import { EventBus } from '../engine/events.js';
 import { RNG } from '../engine/rng.js';
 import { ObjectPool, SpatialHash, createEnemy, createOutpost, createTower, resetEntityIds } from './entities.js';
 import { buildRoutes, getRoute, sampleRoute } from './pathing.js';
-import { resolveDamage, selectTarget } from './combat.js';
+import { canTowerAffect, resolveDamage, selectTarget } from './combat.js';
 import { applyStatus, getSpeedMultiplier, tickStatuses } from './status.js';
 import { attackBehaviours, traitBehaviours } from './behaviours/index.js';
 import { WaveManager } from './waves.js';
@@ -53,6 +53,7 @@ export class World {
       energyCryoRangeMult: 1,
       tier3Discount: 1,
     };
+    this.damageTypeMultipliers = {};
     for (const techId of this.unlockedTech) {
       const effects = registry.tech.get(techId)?.effects;
       if (!effects) continue;
@@ -181,7 +182,7 @@ export class World {
   isDetectedAt(x, y, trait) {
     for (let i = 0; i < this.towers.length; i++) {
       const t = this.towers[i];
-      if (!t.detects.includes(trait)) continue;
+      if (t.disabledTimer > 0 || !t.detects.includes(trait)) continue;
       const dx = x - t.cx;
       const dy = y - t.cy;
       if (dx * dx + dy * dy <= t.effectiveRange * t.effectiveRange) return true;
@@ -406,6 +407,11 @@ export class World {
       get time() { return world.time; },
       rng: () => world.rng.next(),
       emit: (event, data) => world.emit(event, data),
+      setDamageTypeMultiplier: (type, multiplier) => {
+        if (typeof multiplier === 'number' && Number.isFinite(multiplier) && multiplier > 0) {
+          world.damageTypeMultipliers[type] = multiplier;
+        }
+      },
       damage: (target, amount, type, opts = {}) => world.applyDamage(target, amount, type, opts),
       applyStatus: (target, id, opts = {}) => applyStatus(target, id, opts, world.registry.statuses),
       spawn: (enemyId, pathId, atProgress = 0) => world.spawnEnemy(enemyId, pathId, atProgress, world.waves.getWaveHpMultiplier(world.waves.currentWaveIndex)),
@@ -454,7 +460,8 @@ export class World {
 
   applyDamage(enemy, raw, type, opts = {}) {
     if (!enemy || !enemy.alive) return 0;
-    const res = resolveDamage(raw, type, enemy, opts);
+    const multiplier = this.damageTypeMultipliers[type] ?? 1;
+    const res = resolveDamage(raw * multiplier, type, enemy, opts);
     if (res.immune) {
       if (!opts.isDot) this.spawnFloatingText(enemy.x, enemy.y - 0.3, 'IMMUNE', '#94a3b8');
       return 0;
@@ -656,7 +663,7 @@ export class World {
     if (p.splashRadius > 0) {
       const hits = this.spatialHash.queryCircle(p.x, p.y, p.splashRadius, this._queryBuf);
       for (const e of hits) {
-        if (p.tower && !p.tower.targets.includes(e.layer)) continue;
+        if (p.tower && !canTowerAffect(p.tower, e, this)) continue;
         this.applyDamage(e, p.damage, p.damageType, { source: p.tower, piercing: p.piercing });
         if (p.status) applyStatus(e, p.status.id, p.status, this.registry.statuses);
         p.tower?.def.hooks?.onHit?.(p.tower, e, this._api);

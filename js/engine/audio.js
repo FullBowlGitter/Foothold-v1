@@ -6,10 +6,15 @@ export class AudioEngine {
     this.ctx = null;
     this.muted = false;
     this._lastPlayed = new Map();
+    this.ambient = null;
+    this.ambientProfile = 'menu';
   }
 
   setMuted(muted) {
     this.muted = Boolean(muted);
+    if (this.ambient?.gain && this.ctx) {
+      this.ambient.gain.gain.setTargetAtTime(this.muted ? 0 : 0.018, this.ctx.currentTime, 0.08);
+    }
   }
 
   unlock() {
@@ -17,6 +22,7 @@ export class AudioEngine {
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      this.startAmbient(this.ambientProfile);
       return;
     }
     const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -26,9 +32,56 @@ export class AudioEngine {
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      this.startAmbient(this.ambientProfile);
     } catch {
       this.ctx = null;
     }
+  }
+
+  startAmbient(profile = 'menu') {
+    this.ambientProfile = profile;
+    if (!this.ctx || this.ambient) return;
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+    const low = this.ctx.createOscillator();
+    const high = this.ctx.createOscillator();
+    const frequencies = profile === 'game' ? [73.42, 110] : [55, 82.41];
+    low.type = 'sine';
+    high.type = 'triangle';
+    low.frequency.value = frequencies[0];
+    high.frequency.value = frequencies[1];
+    high.detune.value = -7;
+    filter.type = 'lowpass';
+    filter.frequency.value = profile === 'game' ? 340 : 240;
+    gain.gain.value = this.muted ? 0 : 0.018;
+    low.connect(filter);
+    high.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    low.start();
+    high.start();
+    this.ambient = { low, high, filter, gain };
+  }
+
+  setBackgrounded(backgrounded) {
+    if (!this.ctx) return;
+    if (backgrounded) {
+      if (this.ambient?.gain) this.ambient.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+      this.ctx.suspend().catch(() => {});
+    } else if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(() => {
+        if (this.ambient?.gain) this.setMuted(this.muted);
+      }).catch(() => {});
+    }
+  }
+
+  setAmbientProfile(profile) {
+    this.ambientProfile = profile;
+    if (!this.ambient || !this.ctx) return;
+    const frequencies = profile === 'game' ? [73.42, 110] : [55, 82.41];
+    this.ambient.low.frequency.setTargetAtTime(frequencies[0], this.ctx.currentTime, 0.5);
+    this.ambient.high.frequency.setTargetAtTime(frequencies[1], this.ctx.currentTime, 0.5);
+    this.ambient.filter.frequency.setTargetAtTime(profile === 'game' ? 340 : 240, this.ctx.currentTime, 0.5);
   }
 
   _throttle(name, minMs) {
@@ -61,6 +114,14 @@ export class AudioEngine {
       case 'shoot:cryo':
         if (!this._throttle(name, 140)) return;
         this._tone(920 * jitter, 1280 * jitter, 0.11, 'sine', 0.05, t);
+        break;
+      case 'shoot:thermal':
+        if (!this._throttle(name, 100)) return;
+        this._tone(130 * jitter, 390 * jitter, 0.14, 'sawtooth', 0.07, t);
+        break;
+      case 'shoot:toxic':
+        if (!this._throttle(name, 130)) return;
+        this._tone(280 * jitter, 95, 0.18, 'square', 0.045, t);
         break;
       case 'enemy:died':
         if (!this._throttle(name, 45)) return;

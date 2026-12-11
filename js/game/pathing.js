@@ -1,6 +1,26 @@
 // js/game/pathing.js
 // Waypoint pathing behind a small `getRoute(world, enemy)` interface so maze flow-fields can plug in later.
 
+export function sampleSegmentTiles(a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) * 4));
+  const tiles = [];
+  const seen = new Set();
+
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    const tile = [Math.round(a[0] + dx * t), Math.round(a[1] + dy * t)];
+    const key = `${tile[0]},${tile[1]}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      tiles.push(tile);
+    }
+  }
+
+  return tiles;
+}
+
 export function buildRoutes(sector) {
   const routes = new Map();
   const pathTiles = new Set();
@@ -26,15 +46,9 @@ export function buildRoutes(sector) {
       });
       totalLength += len;
 
-      // Mark ground path tiles unbuildable via Bresenham / stepped sampling
+      // Mark ground path tiles unbuildable via canonical stepped sampling.
       if (!p.airOnly) {
-        const steps = Math.max(1, Math.ceil(len * 4));
-        for (let s = 0; s <= steps; s++) {
-          const t = s / steps;
-          const tx = Math.round(a[0] + dx * t);
-          const ty = Math.round(a[1] + dy * t);
-          pathTiles.add(`${tx},${ty}`);
-        }
+        for (const [tx, ty] of sampleSegmentTiles(a, b)) pathTiles.add(`${tx},${ty}`);
       }
     }
 

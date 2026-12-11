@@ -4,6 +4,7 @@
 
 import { RNG } from './rng.js';
 import { getRequiredContext } from './dom.js';
+import { isEnemyVisible } from '../game/combat.js';
 
 export const DAMAGE_COLORS = {
   kinetic: '#e2e8f0',
@@ -521,6 +522,7 @@ export class Renderer {
       const cx = ox + ix * ts;
       const cy = oy + iy * ts;
       const isBoss = enemy.traits.includes('boss');
+      const isUndetected = !isEnemyVisible(enemy, world);
 
       // Air shadow
       if (enemy.layer === 'air') {
@@ -531,10 +533,10 @@ export class Renderer {
       }
 
       // Status aura glow
-      if (enemy.statuses.has('slow')) {
+      if (!isUndetected && enemy.statuses.has('slow')) {
         this.drawGlow(ctx, cx, cy, ts * 0.46, getDamageColor('cryo', this.colorblind), 0.55);
       }
-      if (enemy.statuses.has('burn')) {
+      if (!isUndetected && enemy.statuses.has('burn')) {
         this.drawGlow(ctx, cx, cy, ts * 0.46, getDamageColor('thermal', this.colorblind), 0.55);
       }
 
@@ -544,12 +546,15 @@ export class Renderer {
         ctx.shadowColor = enemy.phase >= 2 ? '#ff5c6c' : '#9be564';
         ctx.shadowBlur = 16;
       }
-      if (enemy.hitFlash > 0) {
+      if (isUndetected) {
+        ctx.globalAlpha = 0.12;
+      } else if (enemy.hitFlash > 0) {
         ctx.globalAlpha = 0.85;
       }
       ctx.scale(ts / 40, ts / 40);
       enemy.def.draw(ctx, enemy, time);
       ctx.restore();
+      if (isUndetected) continue;
 
       // Shield ring
       if (enemy.shield > 0) {
@@ -602,6 +607,20 @@ export class Renderer {
           ctx.lineTo(ox + fx.points[i].x * ts, oy + fx.points[i].y * ts);
         }
         ctx.stroke();
+      } else if (fx.kind === 'cone') {
+        ctx.fillStyle = col;
+        ctx.globalAlpha = frac * 0.32;
+        ctx.beginPath();
+        ctx.moveTo(ox + fx.x * ts, oy + fx.y * ts);
+        ctx.arc(
+          ox + fx.x * ts,
+          oy + fx.y * ts,
+          fx.radius * ts,
+          fx.angle - fx.spread / 2,
+          fx.angle + fx.spread / 2
+        );
+        ctx.closePath();
+        ctx.fill();
       } else if (fx.kind === 'ring') {
         const r = fx.radius * (1 - frac * 0.45) * ts;
         ctx.strokeStyle = col;

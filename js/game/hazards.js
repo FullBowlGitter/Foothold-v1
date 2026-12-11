@@ -22,4 +22,11 @@ export class HazardManager {
       h.def.onUpdate?.(h, dt, api);
     }
   }
+
+  canTarget(tower, enemy) {
+    for (const hazard of this.active) {
+      if (hazard.def.canTarget && !hazard.def.canTarget(hazard, tower, enemy)) return false;
+    }
+    return true;
+  }
 }

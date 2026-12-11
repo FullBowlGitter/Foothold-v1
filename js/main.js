@@ -6,12 +6,14 @@ import { GameLoop } from './engine/loop.js';
 import { Renderer } from './engine/renderer.js';
 import { InputController } from './engine/input.js';
 import { AudioEngine } from './engine/audio.js';
-import { loadSave, writeSave } from './engine/storage.js';
+import { createDefaultSave, loadSave, UnsupportedSaveVersionError, writeSave } from './engine/storage.js';
 import { World } from './game/world.js';
 import { HudController } from './ui/hud.js';
 import { BuildPanel } from './ui/buildpanel.js';
 import { InfoPanel } from './ui/infopanel.js';
 import { OrbitView, PlanetMapView, isSectorUnlocked } from './ui/campaignmap.js';
+import { isPlanetUnlocked } from './game/unlocks.js';
+import { isEnemyVisible } from './game/combat.js';
 import { TechTreeView, SettingsModal } from './ui/menus.js';
 
 import { getRequiredContext, getRequiredElement } from './engine/dom.js';
@@ -23,18 +25,45 @@ import { getRequiredContext, getRequiredElement } from './engine/dom.js';
 
 const DEBUG_MODE = new URLSearchParams(window.location.search).has('debug');
 
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('./service-worker.js', {
+    scope: './',
+    updateViaCache: 'none',
+  }).catch(() => {
+    // Offline support must never prevent the game from starting.
+  });
+}
+
+window.addEventListener('load', registerServiceWorker, { once: true });
+
 class FootholdApp {
   constructor() {
-    this.save = loadSave();
+    this.saveLoadError = null;
+    try {
+      this.save = loadSave();
+    } catch (error) {
+      this.save = createDefaultSave();
+      this.saveLoadError = error instanceof UnsupportedSaveVersionError ? error : null;
+    }
     this.audio = new AudioEngine();
     this.audio.setMuted(!this.save.settings.sound);
     this.currentScreen = null;
     this.prevScreenForTech = 'orbit';
-    this.activePlanetId = 'keplers-rest';
+    this.activePlanetId = this.save.lastPlanetId;
     this.session = null;
   }
 
   boot() {
+    if (this.saveLoadError) {
+      this._showValidationErrors([{
+        file: 'Browser save',
+        field: 'version',
+        expected: `a save supported by this build; ${this.saveLoadError.message}`,
+      }]);
+      return;
+    }
+
     // 1. Build and validate all content manifests
     const { ok, errors, registry } = buildRegistry();
     this.registry = registry;
@@ -75,7 +104,8 @@ class FootholdApp {
   }
 
   persistSave() {
-    writeSave(this.save);
+    if (this.saveLoadError) return false;
+    return writeSave(this.save);
   }
 
   _initViews() {
@@ -185,6 +215,7 @@ class FootholdApp {
 
     // Auto-pause when tab loses visibility or portrait phone triggers rotate prompt
     document.addEventListener('visibilitychange', () => {
+      this.audio.setBackgrounded(document.hidden);
       if (document.hidden && this.session && !this.session.paused && this.session.world.status === 'playing') {
         this.session.setPaused(true, true);
       }
@@ -224,6 +255,7 @@ class FootholdApp {
     }
     document.body.classList.toggle('in-gameplay', name === 'game');
     this.currentScreen = name;
+    this.audio.setAmbientProfile(name === 'game' ? 'game' : 'menu');
 
     if (name === 'title') {
       this._updateTitleSummary();
@@ -266,6 +298,13 @@ class FootholdApp {
   }
 
   startSector(launchCfg) {
+    const sector = this.registry?.sectors.get(launchCfg.sectorId);
+    const planet = sector ? this.registry?.planets.get(sector.planet) : null;
+    if (!sector || !planet || !isSectorUnlocked(sector, this.save)
+      || !isPlanetUnlocked(planet, this.save.unlockedTech)) return;
+    this.save.lastPlanetId = planet.id;
+    this.save.lastSectorId = sector.id;
+    this.persistSave();
     if (this.session) {
       this.session.destroy();
       this.session = null;
@@ -647,7 +686,7 @@ class GameSession {
     let closest = null;
     let bestD = 0.75;
     for (const e of this.world.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || !isEnemyVisible(e, this.world)) continue;
       const d = Math.hypot(e.x - wx, e.y - wy);
       if (d < bestD) {
         bestD = d;

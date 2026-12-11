@@ -14,7 +14,7 @@ Open `http://localhost:8000/` in a browser.
 
 ## About Foothold
 
-Defend colony outposts across hostile planets using towers, abilities, upgrades, sectors, and campaign progression. The game includes responsive touch controls, deterministic combat, accessibility settings, save export/import, and a PWA manifest for installation on supported devices.
+Defend colony outposts across five hostile planets using the eleven-tower starting roster, abilities, upgrades, sectors, hazards, and tech-gated campaign progression. The game includes responsive touch controls, deterministic combat, accessibility settings, versioned save export/import, and offline play after the first successful load. On supported devices, it can also be installed as a PWA.
 
 ## Extend and Customise
 

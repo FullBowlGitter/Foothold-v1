@@ -1,6 +1,6 @@
 # Foothold Content Schema
 
-Every registered definition is validated at boot by `js/game/validator.js`. Invalid content halts boot and lists every offending file and field on screen.
+Every registered definition is validated at boot by `js/game/validator.js`. Invalid content halts boot and lists every offending file and field on screen. The current manifest schema is version `2`; schema versions must be positive integers.
 
 ## Tower (`js/content/towers/<id>.js`)
 
@@ -13,8 +13,8 @@ Every registered definition is validated at boot by `js/game/validator.js`. Inva
 | `size` | `[w, h]` | No | Tile footprint, default `[1, 1]` |
 | `targets` | `string[]` | Yes | Subset of `['ground', 'air']` |
 | `detects` | `string[]` | No | Subset of `['cloaked', 'burrowed']` |
-| `stats` | `object` | Yes | `range`, `damage`, `rate`, `damageType` (`kinetic`, `energy`, `thermal`, `cryo`, `explosive`, `toxic`, `none`), optional `minRange`, `splashRadius`, `piercing`, `chains`, `slowStrength`, `incomeAmount`, `incomeInterval`, `auraRadius`, `auraRateBuff` |
-| `attack` | `object` | Yes | `{ type: 'projectile' | 'mortar' | 'chain' | 'area-pulse' | 'economy' | 'none', speed?, projectile? }` |
+| `stats` | `object` | Yes | `range >= 0`, `damage >= 0`, `rate >= 0`, `damageType` (`kinetic`, `energy`, `thermal`, `cryo`, `explosive`, `toxic`, `none`), plus optional finite positive `coneAngle`, `beamWidth`, `cloudRadius`, `auraRadius`, `auraRateBuff`, `auraRangeBuff`, `burnDps`, and `burnDuration`; other supported fields include `minRange`, `splashRadius`, `piercing`, `chains`, `slowStrength`, `incomeAmount`, and `incomeInterval` |
+| `attack` | `object` | Yes | `{ type: 'projectile' | 'mortar' | 'chain' | 'area-pulse' | 'cone' | 'line' | 'cloud' | 'economy' | 'none', speed?, projectile? }` |
 | `upgrades` | `object` | No | `{ tier2: { name, cost, stats }, tier3: [branchA, branchB] }` |
 | `unlock` | `string` | No | `'start'` or a tech node id |
 | `hooks` | `object` | No | `onShoot`, `onHit`, `onUpdate`, `onUpgrade` |
@@ -36,6 +36,9 @@ Every registered definition is validated at boot by `js/game/validator.js`. Inva
 | `threat` | `number >= 0` | Yes | Integrity removed on reaching an outpost |
 | `bounty` | `number >= 0` | Yes | Credits earned on death |
 | `traits` | `string[]` | No | Behaviour module names (`swarm`, `armoured`, `regenerating`, `shielded`, `healer`, `splitter`, `burrowed`, `phasing`, `boss`) |
+| `splitInto` | `string` | Splitters | Registered enemy id spawned on death |
+| `splitCount` | `number` | No | Positive integer number of children spawned by a splitter (default `2`) |
+| `spawnIds` | `string[]` | No | Registered enemy ids that a boss hook may spawn; keeps hook dependencies schema-visible |
 | `hooks` | `object` | No | `onSpawn`, `onUpdate`, `onDamaged`, `onDeath`, `onReachOutpost` |
 | `draw` | `function` | Yes | `draw(ctx, enemy, time)` in centred 40×40 tile coordinates |
 
@@ -63,4 +66,6 @@ Requires unique `id`, `name`, `cost >= 0`, and `requires: string[]`. Optional `e
 
 ## Planet (`js/content/planets/<id>/planet.js`)
 
-Requires `id`, `name`, `blurb`, `palette: { ground, path, accent, sky, water? }`, `enemies`, `hazards`, and `orbit: { index, distance, angle, size, colour }`. Optional `hazardDefs` and `drawTerrain(ctx, grid, palette, rng)`.
+Requires `id`, `name`, `blurb`, `palette: { ground, path, accent, sky, water? }`, `enemies`, `hazards`, and `orbit: { index, distance, angle, size, colour }`. Use `unlock: 'start'` for an immediately available planet, or a registered Navigation tech id for gated travel. `unlockedByDefault: true` is an explicit alternate for the starting world. Optional `hazardDefs` and `drawTerrain(ctx, grid, palette, rng)`.
+
+Hazard definitions provide `name`, `onUpdate(hazard, dt, api)`, and may provide `canTarget(hazard, tower, enemy)` to impose weather-based visibility rules through the authoritative targeting query.

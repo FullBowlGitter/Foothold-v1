@@ -4,7 +4,7 @@
 import { isSafeContentId } from './content-id.js';
 
 export const SAVE_KEY = 'foothold.save';
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 const VALID_DIFFICULTIES = new Set(['settler', 'pioneer', 'veteran']);
 
@@ -49,6 +49,8 @@ export function createDefaultSave() {
     version: CURRENT_SCHEMA_VERSION,
     researchData: 0,
     unlockedTech: [],
+    lastPlanetId: 'keplers-rest',
+    lastSectorId: 'keplers-rest-1',
     sectors: {}, // { [sectorId]: { stars: number, bestScore: number, bestDifficulty: string } }
     settings: {
       waitBetweenWaves: false,
@@ -80,12 +82,24 @@ export const MIGRATIONS = {
       },
     };
   },
+  1(raw) {
+    return {
+      ...createDefaultSave(),
+      ...raw,
+      version: 2,
+      lastPlanetId: raw.lastPlanetId || 'keplers-rest',
+      lastSectorId: raw.lastSectorId || 'keplers-rest-1',
+    };
+  },
 };
 
 export function migrateSave(raw) {
   if (!raw || typeof raw !== 'object') return createDefaultSave();
   let data = { ...raw };
   let ver = Number.isInteger(data.version) ? data.version : 0;
+  if (ver > CURRENT_SCHEMA_VERSION) {
+    throw new UnsupportedSaveVersionError(ver);
+  }
 
   while (ver < CURRENT_SCHEMA_VERSION) {
     const fn = MIGRATIONS[ver];
@@ -102,23 +116,39 @@ export function migrateSave(raw) {
     unlockedTech: Array.isArray(data.unlockedTech)
       ? [...new Set(data.unlockedTech.filter(isSafeContentId))]
       : [],
+    lastPlanetId: isSafeContentId(data.lastPlanetId) ? data.lastPlanetId : 'keplers-rest',
+    lastSectorId: isSafeContentId(data.lastSectorId) ? data.lastSectorId : 'keplers-rest-1',
     sectors: sanitizeSectors(data.sectors),
     settings: sanitizeSettings(data.settings),
   };
 }
 
+export class UnsupportedSaveVersionError extends Error {
+  constructor(foundVersion) {
+    super(`Save version ${foundVersion} is newer than this Foothold build supports.`);
+    this.name = 'UnsupportedSaveVersionError';
+    this.foundVersion = foundVersion;
+  }
+}
+
 export function loadSave(storage = globalThis.localStorage) {
+  const raw = storage?.getItem(SAVE_KEY);
+  if (!raw) return createDefaultSave();
   try {
-    const raw = storage?.getItem(SAVE_KEY);
-    if (!raw) return createDefaultSave();
     return migrateSave(JSON.parse(raw));
-  } catch {
+  } catch (error) {
+    if (error instanceof UnsupportedSaveVersionError) throw error;
     return createDefaultSave();
   }
 }
 
 export function writeSave(save, storage = globalThis.localStorage) {
   try {
+    const existingRaw = storage?.getItem(SAVE_KEY);
+    if (existingRaw) {
+      const existing = JSON.parse(existingRaw);
+      if (Number.isInteger(existing?.version) && existing.version > CURRENT_SCHEMA_VERSION) return false;
+    }
     const clean = migrateSave(save);
     storage?.setItem(SAVE_KEY, JSON.stringify(clean));
     return true;

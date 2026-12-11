@@ -51,7 +51,7 @@ towers: [pulseTurret, arcCoil, mortarBattery, cryoEmitter, flakArray, fabricator
 
 4. Add `'flame-projector'` to any sector's `towers` array and reload with `?debug`.
 
-> **New attack type?** Add a module entry to `attackBehaviours` in `js/game/behaviours/attacks.js` exporting `fire(tower, target, api)` (and optional `tick(tower, dt, api)`).
+Registered attack behaviours include projectile, mortar, chain, radial pulse, directional cone, line beam, toxic cloud, economy, and support-only none. **New attack type?** Add a module entry to `attackBehaviours` in `js/game/behaviours/attacks.js` exporting `fire(tower, target, api)` (and optional `tick(tower, dt, api)`).
 
 ## 2. Add an Enemy with a Custom Hook
 
@@ -73,7 +73,7 @@ towers: [pulseTurret, arcCoil, mortarBattery, cryoEmitter, flakArray, fabricator
 1. Copy `js/content/_templates/planet.js` to `js/content/planets/<planet-id>/planet.js`.
 2. Define its `palette`, `orbit`, `enemies`, and any `hazardDefs`.
 3. Add sectors under `js/content/planets/<planet-id>/sectors/`.
-4. Register the planet and its sectors in `js/content/index.js`. Remove `comingSoon: true` to make it playable in Orbit View.
+4. Register the planet and its sectors in `js/content/index.js`. Remove `comingSoon: true` to make it playable in Orbit View. Add a Navigation tech node and set the planet’s `unlock` to that node when travel should be gated; `unlockedByDefault: true` makes a starting planet immediately available.
 
 ## 5. Status Effects, Abilities, Tech Nodes & Modifiers
 

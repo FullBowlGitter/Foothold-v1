@@ -12,6 +12,7 @@ export default {
   threat: 20,
   bounty: 150,
   traits: ['boss', 'regenerating'],
+  spawnIds: ['skitterling'],
   regenRate: 16,
   hooks: {
     onSpawn(enemy) {
@@ -40,7 +41,7 @@ export default {
         if (enemy.state.spawnTimer <= 0) {
           enemy.state.spawnTimer = enemy.phase === 2 ? 6.5 : 9.0;
           for (let i = 0; i < 2; i++) {
-            api.spawn('skitterling', enemy.routeId, Math.max(0, enemy.progress - 0.015 * i));
+            api.spawn(enemy.def.spawnIds[0], enemy.routeId, Math.max(0, enemy.progress - 0.015 * i));
           }
           api.addEffect({
             kind: 'ring',

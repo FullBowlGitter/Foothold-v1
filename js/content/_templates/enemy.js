@@ -17,6 +17,9 @@ export default {
   threat: 1,                              // Outpost integrity lost if enemy reaches outpost
   bounty: 4,                              // Credits earned on kill
   traits: [],                             // Shared behaviours: swarm, armoured, regenerating, shielded, healer, splitter, burrowed, phasing, boss
+  // splitInto: 'child-enemy',             // Required for splitter traits; references a registered enemy id
+  // splitCount: 2,                        // Positive integer number of children
+  // spawnIds: ['minion-enemy'],           // Enemy ids spawned by a boss hook
   hooks: {
     // Optional hooks: onSpawn(enemy, api), onUpdate(enemy, dt, api), onDamaged(enemy, amount, type, api), onDeath(enemy, api), onReachOutpost(enemy, outpost, api)
   },

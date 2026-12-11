@@ -24,7 +24,7 @@ export default {
         cost: 120,
         stats: { range: 4.4, damage: 18, rate: 1.25, critChance: 0.25 },
       },
-    ],
+    ], tier4: [{"name":"Pulse Turret Precision Core","description":"Raises damage and range for long engagements.","cost":160,"stats":{"damage":10.5,"range":3.5}}, {"name":"Pulse Turret Overclock Core","description":"Raises fire rate and damage for sustained pressure.","cost":160,"stats":{"damage":7.5,"rate":3.2,"range":3.2}}], tier5: [{"name":"Pulse Turret Ascendant Core","description":"Maximum damage and extended range.","cost":250,"stats":{"damage":15.3,"range":4}}, {"name":"Pulse Turret Omega Array","description":"Maximum fire rate with an enlarged tactical profile.","cost":250,"stats":{"damage":10.8,"rate":4.13,"range":3.5}}]
   },
   unlock: 'start',
   hooks: {

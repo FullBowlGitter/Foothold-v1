@@ -13,7 +13,7 @@ export default {
     tier3: [
       { name: 'Orbital Uplink', description: 'Expands detection and grants 15% nearby range.', cost: 120, stats: { range: 5.8, auraRadius: 2.4, auraRangeBuff: 1.15 } },
       { name: 'Targeting Nexus', description: 'Grants nearby towers 20% range and faster fire.', cost: 145, stats: { range: 5, auraRadius: 2, auraRangeBuff: 1.2, auraRateBuff: 1.08 } },
-    ],
+    ], tier4: [{"name":"Sensor Mast Sentinel Grid","description":"Greater detection and tower range.","cost":195,"stats":{"range":5.4,"auraRadius":2.3,"auraRangeBuff":1.25}}, {"name":"Sensor Mast Rapid Grid","description":"Broad coverage with faster nearby towers.","cost":195,"stats":{"range":5,"auraRadius":2,"auraRateBuff":1.2}}], tier5: [{"name":"Sensor Mast Meridian Sentinel","description":"Maximum detection and range coverage.","cost":300,"stats":{"range":6.6,"auraRadius":2.8,"auraRangeBuff":1.35}}, {"name":"Sensor Mast Command Overclock","description":"Maximum support fire-rate coverage.","cost":300,"stats":{"range":5.8,"auraRadius":2.5,"auraRateBuff":1.35}}]
   },
   unlock: 'start',
   hooks: {},

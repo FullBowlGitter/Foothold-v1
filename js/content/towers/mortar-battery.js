@@ -24,7 +24,7 @@ export default {
         cost: 190,
         stats: { damage: 98, range: 5.8, splashRadius: 1.3, rate: 0.44 },
       },
-    ],
+    ], tier4: [{"name":"Mortar Battery Precision Core","description":"Raises damage and range for long engagements.","cost":255,"stats":{"damage":52.5,"range":5.3}}, {"name":"Mortar Battery Overclock Core","description":"Raises fire rate and damage for sustained pressure.","cost":255,"stats":{"damage":37.5,"rate":0.64,"range":4.9}}], tier5: [{"name":"Mortar Battery Ascendant Core","description":"Maximum damage and extended range.","cost":395,"stats":{"damage":76.5,"range":5.9}}, {"name":"Mortar Battery Omega Array","description":"Maximum fire rate with an enlarged tactical profile.","cost":395,"stats":{"damage":54,"rate":0.82,"range":5.3}}]
   },
   unlock: 'start',
   hooks: {},

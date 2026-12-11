@@ -13,7 +13,7 @@ export default {
     tier3: [
       { name: 'Virulent Mix', description: 'Bigger clouds leave stronger corrosion.', cost: 165, stats: { damage: 14, cloudRadius: 1.6, corrodeDuration: 5.5 } },
       { name: 'Aerosol Array', description: 'Fires toxic clouds much more frequently.', cost: 165, stats: { damage: 11, rate: 1.35, range: 3.3 } },
-    ],
+    ], tier4: [{"name":"Toxin Sprayer Precision Core","description":"Raises damage and range for long engagements.","cost":225,"stats":{"damage":12.3,"range":3.3}}, {"name":"Toxin Sprayer Overclock Core","description":"Raises fire rate and damage for sustained pressure.","cost":225,"stats":{"damage":8.8,"rate":1.02,"range":3}}], tier5: [{"name":"Toxin Sprayer Ascendant Core","description":"Maximum damage and extended range.","cost":350,"stats":{"damage":17.8,"range":3.7}}, {"name":"Toxin Sprayer Omega Array","description":"Maximum fire rate with an enlarged tactical profile.","cost":350,"stats":{"damage":12.6,"rate":1.32,"range":3.3}}]
   },
   unlock: 'start',
   hooks: {

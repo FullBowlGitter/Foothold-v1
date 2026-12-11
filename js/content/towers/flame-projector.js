@@ -13,7 +13,7 @@ export default {
     tier3: [
       { name: 'Napalm Jet', description: 'Longer-lasting fire across a wider cone.', cost: 150, stats: { damage: 34, range: 2.2, coneAngle: 1.35, burnDps: 12, burnDuration: 4 } },
       { name: 'Incinerator', description: 'Rapid ignition for concentrated thermal damage.', cost: 150, stats: { damage: 30, rate: 2.0, burnDps: 10 } },
-    ],
+    ], tier4: [{"name":"Flame Projector Precision Core","description":"Raises damage and range for long engagements.","cost":205,"stats":{"damage":35,"range":2.1}}, {"name":"Flame Projector Overclock Core","description":"Raises fire rate and damage for sustained pressure.","cost":205,"stats":{"damage":25,"rate":1.6,"range":1.9}}], tier5: [{"name":"Flame Projector Ascendant Core","description":"Maximum damage and extended range.","cost":320,"stats":{"damage":51,"range":2.4}}, {"name":"Flame Projector Omega Array","description":"Maximum fire rate with an enlarged tactical profile.","cost":320,"stats":{"damage":36,"rate":2.06,"range":2.1}}]
   },
   unlock: 'start',
   hooks: {

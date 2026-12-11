@@ -13,7 +13,7 @@ export default {
     tier3: [
       { name: 'Hypervelocity Lance', description: 'Extreme range and impact damage.', cost: 260, stats: { damage: 190, range: 7.8, beamWidth: 0.35 } },
       { name: 'Accelerator Array', description: 'Cycles the magnetic rails more quickly.', cost: 245, stats: { damage: 145, rate: 0.7, beamWidth: 0.6 } },
-    ],
+    ], tier4: [{"name":"Railgun Spire Precision Core","description":"Raises damage and range for long engagements.","cost":350,"stats":{"damage":157.5,"range":7.1}}, {"name":"Railgun Spire Overclock Core","description":"Raises fire rate and damage for sustained pressure.","cost":350,"stats":{"damage":112.5,"rate":0.51,"range":6.5}}], tier5: [{"name":"Railgun Spire Ascendant Core","description":"Maximum damage and extended range.","cost":545,"stats":{"damage":229.5,"range":7.9}}, {"name":"Railgun Spire Omega Array","description":"Maximum fire rate with an enlarged tactical profile.","cost":545,"stats":{"damage":162,"rate":0.66,"range":7.1}}]
   },
   unlock: 'start',
   hooks: {},

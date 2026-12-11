@@ -24,7 +24,7 @@ export default {
         cost: 160,
         stats: { damage: 29, chains: 3, stunDuration: 0.45 },
       },
-    ],
+    ], tier4: [{"name":"Arc Coil Precision Core","description":"Raises damage and range for long engagements.","cost":215,"stats":{"damage":21,"range":3.1}}, {"name":"Arc Coil Overclock Core","description":"Raises fire rate and damage for sustained pressure.","cost":215,"stats":{"damage":15,"rate":1.28,"range":2.8}}], tier5: [{"name":"Arc Coil Ascendant Core","description":"Maximum damage and extended range.","cost":335,"stats":{"damage":30.6,"range":3.4}}, {"name":"Arc Coil Omega Array","description":"Maximum fire rate with an enlarged tactical profile.","cost":335,"stats":{"damage":21.6,"rate":1.65,"range":3.1}}]
   },
   unlock: 'start',
   hooks: {},

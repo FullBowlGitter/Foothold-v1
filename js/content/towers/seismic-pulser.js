@@ -23,7 +23,7 @@ export default {
         cost: 145,
         stats: { damage: 18, range: 3.6, rate: 1.35 },
       },
-    ],
+    ], tier4: [{"name":"Seismic Pulser Precision Core","description":"Raises damage and range for long engagements.","cost":210,"stats":{"damage":17.5,"range":3.5}}, {"name":"Seismic Pulser Overclock Core","description":"Raises fire rate and damage for sustained pressure.","cost":210,"stats":{"damage":12.5,"rate":1.07,"range":3.2}}], tier5: [{"name":"Seismic Pulser Ascendant Core","description":"Maximum damage and extended range.","cost":325,"stats":{"damage":25.5,"range":4}}, {"name":"Seismic Pulser Omega Array","description":"Maximum fire rate with an enlarged tactical profile.","cost":325,"stats":{"damage":18,"rate":1.38,"range":3.5}}]
   },
   unlock: 'start',
   hooks: {},

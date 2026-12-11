@@ -70,7 +70,7 @@ export class InfoPanel {
   }
 
   renderTower(t) {
-    const title = t.branchName ? `${t.branchName} (T3)` : `${t.def.name} (T${t.tier})`;
+    const title = t.branchName ? `${t.branchName} (T${t.tier})` : `${t.def.name} (T${t.tier})`;
     const upgrades = this.world.getUpgradeOptions(t);
     const refund = this.world.economy.getSellRefund(t);
     const canSell = this.world.economy.allowSell;
@@ -102,7 +102,7 @@ export class InfoPanel {
     let upgradeHtml;
     if (upgrades.length > 0) {
       upgradeHtml = `
-        <div class="info-section-label">${t.tier === 2 ? 'Choose Tier 3 Specialisation (Permanent)' : 'Upgrade'}</div>
+        <div class="info-section-label">${t.tier === 2 ? 'Choose Tier 3 Specialisation (Permanent)' : t.tier === 3 ? 'Choose Tier 4 Advancement' : t.tier === 4 ? 'Choose Tier 5 Advancement' : 'Upgrade'}</div>
         <div class="upgrade-choices">
           ${upgrades.map((u) => {
             const affordable = this.world.economy.canAfford(u.cost);

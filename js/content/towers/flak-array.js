@@ -24,7 +24,7 @@ export default {
         cost: 165,
         stats: { damage: 38, splashRadius: 1.4, rate: 1.4 },
       },
-    ],
+    ], tier4: [{"name":"Flak Array Precision Core","description":"Raises damage and range for long engagements.","cost":225,"stats":{"damage":24.5,"range":4.7}}, {"name":"Flak Array Overclock Core","description":"Raises fire rate and damage for sustained pressure.","cost":225,"stats":{"damage":17.5,"rate":1.92,"range":4.3}}], tier5: [{"name":"Flak Array Ascendant Core","description":"Maximum damage and extended range.","cost":350,"stats":{"damage":35.7,"range":5.3}}, {"name":"Flak Array Omega Array","description":"Maximum fire rate with an enlarged tactical profile.","cost":350,"stats":{"damage":25.2,"rate":2.47,"range":4.7}}]
   },
   unlock: 'start',
   hooks: {},

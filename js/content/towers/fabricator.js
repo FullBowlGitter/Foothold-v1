@@ -24,7 +24,7 @@ export default {
         cost: 200,
         stats: { incomeAmount: 24, range: 2.3, auraRadius: 2.3, auraRateBuff: 1.15 },
       },
-    ],
+    ], tier4: [{"name":"Fabricator Mega Refinery","description":"High-output income specialization.","cost":295,"stats":{"incomeAmount":29,"incomeInterval":8}}, {"name":"Fabricator Market Relay","description":"Balanced income plus a stronger support aura.","cost":295,"stats":{"incomeAmount":22,"range":3,"auraRadius":3,"auraRateBuff":1.22}}], tier5: [{"name":"Fabricator Planetary Foundry","description":"Maximum passive income for resource veins.","cost":455,"stats":{"incomeAmount":43,"incomeInterval":6}}, {"name":"Fabricator Meridian Network","description":"High income and broad support coverage.","cost":455,"stats":{"incomeAmount":31,"range":3.8,"auraRadius":3.8,"auraRateBuff":1.3}}]
   },
   unlock: 'start',
   hooks: {},

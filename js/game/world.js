@@ -255,7 +255,7 @@ export class World {
   }
 
   getUpgradeOptions(tower) {
-    if (!tower || tower.tier >= 3) return [];
+    if (!tower || tower.tier >= 5) return [];
     const upg = tower.def.upgrades;
     if (!upg) return [];
     if (tower.tier === 1 && upg.tier2) {
@@ -269,6 +269,11 @@ export class World {
         cost: Math.round(b.cost * this.techBonuses.tier3Discount),
       }));
     }
+    for (const tier of [4, 5]) {
+      if (tower.tier === tier - 1 && Array.isArray(upg[`tier${tier}`])) {
+        return upg[`tier${tier}`].map((b, idx) => ({ index: idx, tier, ...b }));
+      }
+    }
     return [];
   }
 
@@ -280,7 +285,7 @@ export class World {
     this.economy.spend(chosen.cost);
     tower.totalSpent += chosen.cost;
     tower.tier = chosen.tier;
-    if (chosen.tier === 3) {
+    if (chosen.tier >= 3) {
       tower.branchName = chosen.name;
     }
 

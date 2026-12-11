@@ -3,7 +3,7 @@ export default {
   id: 'skitterling',
   name: 'Skitterling',
   layer: 'ground',
-  hp: 20,
+  hp: 25,
   speed: 1.4,
   armour: 0,
   resist: { explosive: -0.25 },

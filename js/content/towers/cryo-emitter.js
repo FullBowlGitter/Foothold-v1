@@ -24,7 +24,7 @@ export default {
         cost: 140,
         stats: { range: 3.5, slowStrength: 0.45, flashFreezeEvery: 4 },
       },
-    ],
+    ], tier4: [{"name":"Cryo Emitter Precision Core","description":"Raises damage and range for long engagements.","cost":190,"stats":{"damage":3.5,"range":3.3}}, {"name":"Cryo Emitter Overclock Core","description":"Raises fire rate and damage for sustained pressure.","cost":190,"stats":{"damage":2.5,"rate":1.15,"range":3}}], tier5: [{"name":"Cryo Emitter Ascendant Core","description":"Maximum damage and extended range.","cost":295,"stats":{"damage":5.1,"range":3.7}}, {"name":"Cryo Emitter Omega Array","description":"Maximum fire rate with an enlarged tactical profile.","cost":295,"stats":{"damage":3.6,"rate":1.48,"range":3.3}}]
   },
   unlock: 'start',
   hooks: {

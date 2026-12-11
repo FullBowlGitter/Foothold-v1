@@ -15,7 +15,7 @@ Every registered definition is validated at boot by `js/game/validator.js`. Inva
 | `detects` | `string[]` | No | Subset of `['cloaked', 'burrowed']` |
 | `stats` | `object` | Yes | `range >= 0`, `damage >= 0`, `rate >= 0`, `damageType` (`kinetic`, `energy`, `thermal`, `cryo`, `explosive`, `toxic`, `none`), plus optional finite positive `coneAngle`, `beamWidth`, `cloudRadius`, `auraRadius`, `auraRateBuff`, `auraRangeBuff`, `burnDps`, and `burnDuration`; other supported fields include `minRange`, `splashRadius`, `piercing`, `chains`, `slowStrength`, `incomeAmount`, and `incomeInterval` |
 | `attack` | `object` | Yes | `{ type: 'projectile' | 'mortar' | 'chain' | 'area-pulse' | 'cone' | 'line' | 'cloud' | 'economy' | 'none', speed?, projectile? }` |
-| `upgrades` | `object` | No | `{ tier2: { name, cost, stats }, tier3: [branchA, branchB] }` |
+| `upgrades` | `object` | No | `{ tier2: { name, cost, stats }, tier3: [branchA, branchB], tier4: [branchA, branchB], tier5: [branchA, branchB] }` |
 | `unlock` | `string` | No | `'start'` or a tech node id |
 | `hooks` | `object` | No | `onShoot`, `onHit`, `onUpdate`, `onUpgrade` |
 | `draw` | `function` | Yes | `draw(ctx, tower, time)` in centred 40×40 tile coordinates |

@@ -146,7 +146,14 @@ export class WaveManager {
 
     if (this.state === 'clearing') {
       if (!this.waitBetweenWaves) {
-        this.countdown -= dt;
+        this.countdown = Math.max(0, this.countdown - dt);
+        if (this.countdown <= 0) {
+          this._finishCurrentWave(world);
+          if (this.currentWaveIndex + 1 < this.totalWaves) {
+            this._startNextWave(world);
+          }
+          return;
+        }
       }
       const aliveCount = world.getAliveEnemyCount();
       if (aliveCount === 0) {

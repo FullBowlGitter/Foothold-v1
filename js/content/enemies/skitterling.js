@@ -1,3 +1,4 @@
+// js/content/enemies/skitterling.js
 export default {
   id: 'skitterling',
   name: 'Skitterling',
@@ -10,10 +11,34 @@ export default {
   threat: 1,
   bounty: 2,
   traits: ['swarm'],
-  draw(ctx, enemy, time, ts) {
-    ctx.fillStyle = '#a3e635';
+  hooks: {},
+  draw(ctx, enemy, time) {
+    ctx.save();
+    ctx.rotate(enemy.angle || 0);
+    const wiggle = Math.sin(time * 18 + enemy.id) * 2;
+    ctx.strokeStyle = '#9be564';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(0, 0, ts * 0.2, 0, Math.PI * 2);
+    ctx.moveTo(-4, -5); ctx.lineTo(-7, -9 + wiggle);
+    ctx.moveTo(-4, 5);  ctx.lineTo(-7, 9 - wiggle);
+    ctx.moveTo(2, -5);  ctx.lineTo(4, -9 - wiggle);
+    ctx.moveTo(2, 5);   ctx.lineTo(4, 9 + wiggle);
+    ctx.stroke();
+
+    ctx.fillStyle = '#3b6e28';
+    ctx.beginPath();
+    ctx.moveTo(9, 0);
+    ctx.lineTo(-5, -6);
+    ctx.lineTo(-8, 0);
+    ctx.lineTo(-5, 6);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#d9f99d';
+    ctx.beginPath();
+    ctx.arc(4, 0, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   },
 };

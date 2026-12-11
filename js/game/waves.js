@@ -1,77 +1,140 @@
-export function createWaveState(sector, hpMultiplier = 1) {
-  return {
-    index: 0,
-    total: sector.waves.length,
-    active: false,
-    countdown: 6,
-    elapsedInWave: 0,
-    spawnedCounts: [],
-    hpMultiplier,
-  };
-}
+// js/game/waves.js
+// Handwritten wave scheduler with preparation countdown, early-call bonus, and per-wave HP scaling.
 
-export function callNextWave(world) {
-  const w = world.waves;
-  if (w.active || w.index >= w.total) return false;
-  const bonus = Math.floor(Math.max(0, w.countdown) * (world.sector.earlyBonusRate ?? 0.5));
-  if (bonus > 0) {
-    world.credits += bonus;
-    world.score += bonus * 5;
+export class WaveManager {
+  constructor(sector, options = {}) {
+    this.sector = sector;
+    this.waves = sector.waves;
+    this.totalWaves = sector.waves.length;
+    this.waitBetweenWaves = Boolean(options.waitBetweenWaves);
+    this.earlyBonusRate = sector.earlyBonusRate ?? 0.5;
+    this.hpScalePerWave = sector.hpScalePerWave ?? 1.08;
+    this.sectorHpMult = sector.hpMultiplier ?? 1.0;
+
+    this.currentWaveIndex = -1; // -1 = initial prep before wave 1
+    this.state = 'prep';        // prep | spawning | clearing | complete
+    this.countdown = sector.prepTime ?? 14;
+    this.activeGroups = [];
+    this.waveTime = 0;
   }
-  w.active = true;
-  w.elapsedInWave = 0;
-  w.spawnedCounts = world.sector.waves[w.index].groups.map(() => 0);
-  world.events.emit('wave:started', { wave: w.index + 1, bonus });
-  return true;
-}
 
-export function updateWaves(world, dt, waitBetweenWaves) {
-  const w = world.waves;
-  if (w.index >= w.total) return;
+  getWaveNumber() {
+    return Math.max(1, this.currentWaveIndex + 1);
+  }
 
-  if (!w.active) {
-    if (!waitBetweenWaves) {
-      w.countdown -= dt;
-      if (w.countdown <= 0) {
-        callNextWave(world);
-      }
+  getNextWaveDef() {
+    return this.waves[this.currentWaveIndex + 1] || null;
+  }
+
+  canCallEarly() {
+    return (this.state === 'prep' || this.state === 'clearing') && this.currentWaveIndex + 1 < this.totalWaves;
+  }
+
+  getEarlyBonus() {
+    if (!this.canCallEarly()) return 0;
+    if (this.waitBetweenWaves || this.currentWaveIndex < 0) {
+      return this.currentWaveIndex < 0 ? 0 : Math.round(5 * this.earlyBonusRate * 2);
     }
-    return;
+    return Math.max(0, Math.floor(this.countdown * this.earlyBonusRate));
   }
 
-  const waveDef = world.sector.waves[w.index];
-  w.elapsedInWave += dt;
-  let allGroupsDone = true;
+  callNextWave(world) {
+    if (!this.canCallEarly()) return 0;
+    const bonus = this.getEarlyBonus();
+    if (bonus > 0) {
+      world.economy.addCredits(bonus);
+      world.emit('credits:changed', { credits: world.economy.credits, delta: bonus });
+    }
+    this._startNextWave(world);
+    return bonus;
+  }
 
-  waveDef.groups.forEach((group, gIdx) => {
-    const startDelay = group.startDelay || 0;
-    if (w.elapsedInWave < startDelay) {
-      allGroupsDone = false;
+  _startNextWave(world) {
+    this.currentWaveIndex++;
+    const waveDef = this.waves[this.currentWaveIndex];
+    if (!waveDef) {
+      this.state = 'complete';
       return;
     }
-    const targetSpawned = Math.min(
-      group.count,
-      Math.floor((w.elapsedInWave - startDelay) / group.interval) + 1
-    );
-    while (w.spawnedCounts[gIdx] < targetSpawned) {
-      w.spawnedCounts[gIdx]++;
-      const waveHpScale = Math.pow(1.08, w.index) * w.hpMultiplier;
-      world.spawnEnemy(group.enemy, group.path, waveHpScale);
-    }
-    if (w.spawnedCounts[gIdx] < group.count) {
-      allGroupsDone = false;
-    }
-  });
 
-  if (allGroupsDone && world.enemies.length === 0) {
-    w.active = false;
-    w.index++;
-    const clearBonus = 25 + w.index * 5;
-    world.credits += clearBonus;
-    world.score += clearBonus * 10;
-    world.events.emit('wave:cleared', { wave: w.index, clearBonus });
-    if (w.index < w.total) {
-      w.countdown = world.sector.waves[w.index].delay ?? 14;
+    this.state = 'spawning';
+    this.waveTime = 0;
+    this.activeGroups = waveDef.groups.map((g) => ({
+      enemy: g.enemy,
+      remaining: g.count,
+      interval: g.interval ?? 0.9,
+      startDelay: g.startDelay ?? 0,
+      path: g.path || this.sector.paths[0].id,
+      nextSpawnAt: g.startDelay ?? 0,
+    }));
+
+    world.emit('wave:start', {
+      waveIndex: this.currentWaveIndex,
+      waveNumber: this.currentWaveIndex + 1,
+      totalWaves: this.totalWaves,
+    });
+  }
+
+  getWaveHpMultiplier(waveIndex) {
+    return Math.pow(this.hpScalePerWave, Math.max(0, waveIndex)) * this.sectorHpMult;
+  }
+
+  update(dt, world) {
+    if (this.state === 'complete') return;
+
+    if (this.state === 'prep') {
+      if (!this.waitBetweenWaves) {
+        this.countdown -= dt;
+        if (this.countdown <= 0) {
+          this.countdown = 0;
+          this._startNextWave(world);
+        }
+      }
+      return;
+    }
+
+    if (this.state === 'spawning') {
+      this.waveTime += dt;
+      let anyRemaining = false;
+
+      for (const g of this.activeGroups) {
+        if (g.remaining <= 0) continue;
+        anyRemaining = true;
+        while (g.remaining > 0 && this.waveTime >= g.nextSpawnAt) {
+          world.spawnEnemy(g.enemy, g.path, 0, this.getWaveHpMultiplier(this.currentWaveIndex));
+          g.remaining--;
+          g.nextSpawnAt += g.interval;
+        }
+      }
+
+      if (!anyRemaining) {
+        this.state = 'clearing';
+      }
+    }
+
+    if (this.state === 'clearing') {
+      const aliveCount = world.getAliveEnemyCount();
+      if (aliveCount === 0) {
+        // Wave cleared!
+        const clearBonus = 15 + (this.currentWaveIndex + 1) * 5;
+        const outpostIncome = world.outposts.reduce((sum, op) => sum + (op.integrity > 0 ? op.incomeBonus : 0), 0);
+        const totalBonus = clearBonus + outpostIncome;
+        world.economy.addCredits(totalBonus);
+        world.emit('credits:changed', { credits: world.economy.credits, delta: totalBonus });
+        world.emit('wave:cleared', {
+          waveIndex: this.currentWaveIndex,
+          waveNumber: this.currentWaveIndex + 1,
+          bonus: totalBonus,
+        });
+
+        if (this.currentWaveIndex + 1 >= this.totalWaves) {
+          this.state = 'complete';
+        } else {
+          this.state = 'prep';
+          const nextDef = this.waves[this.currentWaveIndex + 1];
+          this.countdown = nextDef?.delay ?? 16;
+        }
+      }
     }
   }
 }

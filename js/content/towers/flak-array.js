@@ -1,28 +1,51 @@
+// js/content/towers/flak-array.js
 export default {
   id: 'flak-array',
   name: 'Flak Array',
-  description: 'Dedicated high-velocity anti-air interceptor.',
+  description: 'Dedicated anti-air cannon firing airburst explosive shells.',
   cost: 110,
   size: [1, 1],
   targets: ['air'],
   detects: [],
-  stats: { range: 4.2, damage: 16, rate: 1.8, damageType: 'explosive' },
-  attack: { type: 'projectile', speed: 15 },
+  stats: { range: 4.0, damage: 14, rate: 1.5, damageType: 'explosive', splashRadius: 0.8 },
+  attack: { type: 'projectile', projectile: 'flak-shell', speed: 15 },
   upgrades: {
-    tier2: { cost: 80, stats: { damage: 24, range: 4.8 } },
+    tier2: { name: 'Flak Array Mk II', cost: 90, stats: { damage: 21, range: 4.5, splashRadius: 0.95 } },
     tier3: [
-      { name: 'Sky Sweeper', cost: 150, stats: { rate: 3.0 } },
-      { name: 'SAM Launcher', cost: 150, stats: { damage: 52, range: 5.8 } },
+      {
+        name: 'Sky Sweeper',
+        description: 'Rapid 2.4/s volley clears air swarms.',
+        cost: 165,
+        stats: { rate: 2.4, damage: 24, range: 4.8 },
+      },
+      {
+        name: 'Shrapnel Barrage',
+        description: 'Heavy 38 dmg flak bursts with wide 1.4-tile radius.',
+        cost: 165,
+        stats: { damage: 38, splashRadius: 1.4, rate: 1.4 },
+      },
     ],
   },
-  unlock: 'tech-flak',
-  draw(ctx, tower, time, ts) {
-    ctx.strokeStyle = '#f97316';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(-ts * 0.26, -ts * 0.26, ts * 0.52, ts * 0.52);
+  unlock: 'start',
+  hooks: {},
+  draw(ctx, tower) {
+    ctx.fillStyle = '#1f2937';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-ts * 0.26, -ts * 0.26);
-    ctx.lineTo(ts * 0.26, ts * 0.26);
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(tower.angle || 0);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(0, -6.5, 15, 3.5);
+    ctx.fillRect(0, 3, 15, 3.5);
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.roundRect(-8, -8, 14, 16, 4);
+    ctx.fill();
+    ctx.restore();
   },
 };

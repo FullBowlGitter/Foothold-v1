@@ -1,28 +1,53 @@
+// js/content/towers/fabricator.js
 export default {
   id: 'fabricator',
   name: 'Fabricator',
-  description: 'Generates +12 credits every 10s. Double output on resource veins.',
+  description: 'Generates +12 credits every 10s. Earns double on resource veins (*).',
   cost: 150,
   size: [1, 1],
   targets: [],
   detects: [],
-  stats: { range: 0, income: 12, interval: 10, damageType: 'kinetic' },
+  stats: { range: 0, damage: 0, rate: 0, damageType: 'none', incomeAmount: 12, incomeInterval: 10 },
   attack: { type: 'economy' },
   upgrades: {
-    tier2: { cost: 120, stats: { income: 18 } },
+    tier2: { name: 'Fabricator Mk II', cost: 120, stats: { incomeAmount: 20 } },
     tier3: [
-      { name: 'Deep Extractor', cost: 200, stats: { income: 28 } },
-      { name: 'Rapid Smelter', cost: 200, stats: { interval: 6.5, income: 20 } },
+      {
+        name: 'Refinery Rig',
+        description: '+36 credits every 10s (72 on a resource vein).',
+        cost: 220,
+        stats: { incomeAmount: 36 },
+      },
+      {
+        name: 'Supply Relay',
+        description: '+24 credits every 10s and +15% fire rate to nearby towers.',
+        cost: 200,
+        stats: { incomeAmount: 24, range: 2.3, auraRadius: 2.3, auraRateBuff: 1.15 },
+      },
     ],
   },
-  unlock: 'tech-fabricator',
-  draw(ctx, tower, time, ts) {
-    ctx.fillStyle = '#14532d';
+  unlock: 'start',
+  hooks: {},
+  draw(ctx, tower, time) {
+    ctx.fillStyle = '#1b2b20';
+    ctx.strokeStyle = tower.isVein ? '#facc15' : '#9be564';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, ts * 0.32, 0, Math.PI * 2);
+    ctx.roundRect(-14, -14, 28, 28, 5);
     ctx.fill();
-    ctx.strokeStyle = '#9be564';
-    ctx.lineWidth = 2.5;
     ctx.stroke();
+
+    // Spinning harvest core
+    ctx.save();
+    ctx.rotate(time * 1.4);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-7, -7, 14, 14);
+    ctx.restore();
+
+    ctx.fillStyle = '#9be564';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
   },
 };

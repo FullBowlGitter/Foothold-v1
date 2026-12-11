@@ -1,33 +1,60 @@
+// js/content/towers/arc-coil.js
 export default {
   id: 'arc-coil',
   name: 'Arc Coil',
-  description: 'High-voltage arc that jumps between nearby targets.',
+  description: 'Chain lightning across multiple ground and air targets. Strong vs shields.',
   cost: 100,
   size: [1, 1],
   targets: ['ground', 'air'],
   detects: [],
-  stats: { range: 2.6, damage: 13, rate: 1.0, damageType: 'energy', chains: 3 },
-  attack: { type: 'projectile', speed: 16 },
+  stats: { range: 2.6, damage: 12, rate: 1.0, damageType: 'energy', chains: 3, chainRange: 2.2 },
+  attack: { type: 'chain' },
   upgrades: {
-    tier2: { cost: 85, stats: { damage: 19, chains: 4 } },
+    tier2: { name: 'Arc Coil Mk II', cost: 85, stats: { damage: 16, chains: 4, range: 2.9 } },
     tier3: [
-      { name: 'Tesla Web', cost: 160, stats: { chains: 6, range: 3.2 } },
-      { name: 'Overcharger', cost: 160, stats: { damage: 36, rate: 1.3 } },
+      {
+        name: 'Storm Conduit',
+        description: 'Arcs across 6 targets at higher speed.',
+        cost: 160,
+        stats: { damage: 18, chains: 6, rate: 1.25, chainRange: 2.6 },
+      },
+      {
+        name: 'Overcharge Spire',
+        description: 'High voltage strike that briefly stuns its primary target.',
+        cost: 160,
+        stats: { damage: 29, chains: 3, stunDuration: 0.45 },
+      },
     ],
   },
-  unlock: 'tech-arc',
-  draw(ctx, tower, time, ts) {
-    ctx.fillStyle = '#2e1065';
+  unlock: 'start',
+  hooks: {},
+  draw(ctx, tower, time) {
+    // Triangular pylon base
+    ctx.fillStyle = '#122634';
+    ctx.strokeStyle = '#38d9f5';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, ts * 0.32, 0, Math.PI * 2);
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const r = 14;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#a855f7';
-    ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    ctx.fillStyle = '#e9d5ff';
+    // Inner coil rings
+    const pulse = 0.85 + 0.15 * Math.sin(time * 6);
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, ts * 0.13, 0, Math.PI * 2);
+    ctx.arc(0, 0, 8 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = tower.flash > 0 ? '#ffffff' : '#38d9f5';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
     ctx.fill();
   },
 };

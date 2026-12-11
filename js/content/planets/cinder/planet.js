@@ -1,15 +1,11 @@
+// js/content/planets/cinder/planet.js (M4 orbital placeholder)
 export default {
   id: 'cinder',
   name: 'Cinder',
-  blurb: 'Volcanic basalt plains split by glowing magma fissures.',
-  palette: {
-    ground: '#2b1814',
-    path: '#57362b',
-    accent: '#fb923c',
-    sky: '#140806',
-  },
-  enemies: ['skitterling', 'thornback'],
+  blurb: 'Volcanic plains and lava fields. Scheduled for Milestone 4.',
+  palette: { ground: '#2c1917', path: '#5c3329', water: '#d9480f', accent: '#ff7a3d', sky: '#140908' },
+  enemies: [],
   hazards: [],
-  orbit: { size: 0.85, colour: '#f97316' },
-  unlock: 'tech-cinder-jump',
+  orbit: { index: 1, distance: 0.40, angle: 0.8, size: 0.88, colour: '#e8590c' },
+  comingSoon: true,
 };

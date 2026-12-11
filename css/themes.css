@@ -1,37 +1,59 @@
 :root {
-  --bg-deep: #0b111a;
-  --bg-panel: #131c29;
-  --bg-elevated: #1b2738;
-  --border-subtle: rgba(148, 163, 184, 0.22);
-  --text-main: #f1f5f9;
-  --text-muted: #94a3b8;
-  --accent-primary: #38bdf8;
-  --accent-secondary: #9be564;
-  --accent-warn: #f59e0b;
-  --accent-danger: #ef4444;
+  --bg-deep: #091117;
+  --bg-panel: rgba(14, 24, 32, 0.92);
+  --bg-card: #12202b;
+  --bg-elevated: #192d3c;
+  --border: #274458;
+  --border-strong: #3c6985;
+  --text-main: #eaf4f8;
+  --text-muted: #8ea9b8;
+  --accent: #9be564;
+  --accent-dim: rgba(155, 229, 100, 0.18);
+  --cyan: #38d9f5;
+  --danger: #ff5c6c;
+  --warn: #ffb84d;
 
-  /* Damage type palette tokens */
-  --dmg-kinetic: #38bdf8;
-  --dmg-energy: #a855f7;
-  --dmg-thermal: #f97316;
-  --dmg-cryo: #22d3ee;
-  --dmg-explosive: #eab308;
-  --dmg-toxic: #84cc16;
+  /* Damage type colours */
+  --dmg-kinetic: #e2e8f0;
+  --dmg-energy: #38d9f5;
+  --dmg-thermal: #ff7a3d;
+  --dmg-cryo: #7dd3fc;
+  --dmg-explosive: #facc15;
+  --dmg-toxic: #a3e635;
 
-  --ui-scale: 1;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-size-base: 14px;
+  --radius: 10px;
+  --touch-min: 44px;
+
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 }
 
-body.colourblind {
-  --dmg-kinetic: #56b4e9;
-  --dmg-energy: #cc79a7;
+[data-colorblind="true"] {
+  --accent: #56b4e9;
+  --accent-dim: rgba(86, 180, 233, 0.22);
+  --danger: #d55e00;
+  --warn: #f0e442;
+  --dmg-kinetic: #ffffff;
+  --dmg-energy: #56b4e9;
   --dmg-thermal: #d55e00;
-  --dmg-cryo: #f0e442;
-  --dmg-explosive: #e69f00;
-  --dmg-toxic: #009e73;
-  --accent-secondary: #56b4e9;
-  --accent-danger: #d55e00;
+  --dmg-cryo: #0072b2;
+  --dmg-explosive: #f0e442;
+  --dmg-toxic: #cc79a7;
+}
+
+[data-text-scale="large"] {
+  --font-size-base: 16.5px;
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
 }

@@ -1,24 +1,198 @@
-export function updateHud(world) {
-  document.getElementById('hud-credits').textContent = Math.floor(world.credits);
-  const critIntegrity = world.outposts
-    .filter((o) => o.critical)
-    .reduce((sum, o) => sum + o.integrity, 0);
-  document.getElementById('hud-integrity').textContent = critIntegrity;
+// js/ui/hud.js
+// Gameplay HUD subscribing to EventBus events. Never mutates simulation directly.
 
-  const w = world.waves;
-  const currentWave = Math.min(w.index + 1, w.total);
-  document.getElementById('hud-wave').textContent = `${currentWave} / ${w.total}`;
+export class HudController {
+  constructor(world, callbacks) {
+    this.world = world;
+    this.cb = callbacks;
+    this._unsubs = [];
+    this._toastTimer = null;
 
-  const callBtn = document.getElementById('btn-call-wave');
-  if (w.index >= w.total) {
-    callBtn.disabled = true;
-    callBtn.textContent = 'Final Wave';
-  } else if (w.active) {
-    callBtn.disabled = true;
-    callBtn.textContent = 'Wave Active';
-  } else {
-    callBtn.disabled = false;
-    const secs = Math.max(0, Math.ceil(w.countdown));
-    callBtn.textContent = world.waitBetweenWaves ? 'Call Wave' : `Call (${secs}s)`;
+    this.elCredits = document.getElementById('hud-credits');
+    this.elIntegrity = document.getElementById('hud-integrity');
+    this.elIntegrityPill = this.elIntegrity.closest('.hud-pill');
+    this.elWave = document.getElementById('hud-wave');
+    this.btnCallWave = document.getElementById('btn-call-wave');
+    this.elCallWaveText = document.getElementById('call-wave-text');
+    this.elWavePreview = document.getElementById('wave-preview-icons');
+    this.btnSpeed = document.getElementById('btn-speed');
+    this.btnMute = document.getElementById('btn-mute');
+    this.btnPause = document.getElementById('btn-pause');
+    this.elAbilities = document.getElementById('abilities-bar');
+    this.elToast = document.getElementById('game-toast');
+    this.elDebug = document.getElementById('debug-panel');
+    this.elDebugMetrics = document.getElementById('debug-metrics');
+
+    this._onCallWave = () => this.cb.onCallWave();
+    this._onSpeed = () => this.cb.onCycleSpeed();
+    this._onMute = () => this.cb.onToggleMute();
+    this._onPause = () => this.cb.onTogglePause();
+    this._onDebugClick = (e) => {
+      const btn = e.target.closest('button[data-dbg]');
+      if (!btn) return;
+      this.cb.onDebugAction?.(btn.dataset.dbg, btn);
+    };
+
+    this.btnCallWave.addEventListener('click', this._onCallWave);
+    this.btnSpeed.addEventListener('click', this._onSpeed);
+    this.btnMute.addEventListener('click', this._onMute);
+    this.btnPause.addEventListener('click', this._onPause);
+    this.elDebug.addEventListener('click', this._onDebugClick);
+
+    // Subscribe to simulation events
+    const bus = world.bus;
+    this._unsubs.push(
+      bus.on('credits:changed', () => this.syncResources()),
+      bus.on('outpost:damaged', () => this.syncResources()),
+      bus.on('outpost:healed', () => this.syncResources()),
+      bus.on('wave:start', ({ waveNumber, totalWaves }) => {
+        this.syncResources();
+        this.showToast(`Wave ${waveNumber} / ${totalWaves}`);
+      }),
+      bus.on('wave:cleared', ({ waveNumber, bonus }) => {
+        this.syncResources();
+        this.showToast(`Wave ${waveNumber} cleared (+${bonus} CR)`);
+      }),
+      bus.on('boss:phase', () => {
+        this.showToast('WARNING: Mire Colossus enraged!');
+      }),
+      bus.on('hazard:triggered', ({ message }) => {
+        this.showToast(message);
+      })
+    );
+
+    this._renderAbilities();
+    this.syncResources();
+  }
+
+  setDebugVisible(visible) {
+    this.elDebug.classList.toggle('hidden', !visible);
+  }
+
+  syncSpeed(speed) {
+    this.btnSpeed.textContent = `${speed}×`;
+  }
+
+  syncMute(muted) {
+    this.btnMute.textContent = muted ? '🔇' : '🔊';
+  }
+
+  syncResources() {
+    this.elCredits.textContent = String(Math.floor(this.world.economy.credits));
+    const crit = Math.ceil(this.world.getCriticalIntegrity());
+    const maxCrit = this.world.getMaxCriticalIntegrity();
+    this.elIntegrity.textContent = `${crit}/${maxCrit}`;
+    this.elIntegrityPill.classList.toggle('low', crit <= maxCrit * 0.35);
+
+    const wNum = this.world.waves.currentWaveIndex < 0 ? 0 : this.world.waves.getWaveNumber();
+    this.elWave.textContent = `${wNum}/${this.world.waves.totalWaves}`;
+  }
+
+  updateDynamic(targetingAbilityId, debugVisible, frameMs) {
+    const wm = this.world.waves;
+    const canCall = wm.canCallEarly();
+    this.btnCallWave.disabled = !canCall;
+
+    if (canCall) {
+      const bonus = wm.getEarlyBonus();
+      if (wm.currentWaveIndex < 0) {
+        const sec = Math.ceil(wm.countdown);
+        this.elCallWaveText.textContent = wm.waitBetweenWaves ? 'Start Wave 1' : `Start (${sec}s)`;
+      } else if (wm.state === 'prep') {
+        const sec = Math.ceil(wm.countdown);
+        this.elCallWaveText.textContent = wm.waitBetweenWaves
+          ? 'Next Wave'
+          : `Call (${sec}s) +${bonus}`;
+      } else {
+        this.elCallWaveText.textContent = `Call Early +${bonus}`;
+      }
+      this._syncNextWavePreview(wm.getNextWaveDef());
+    } else if (wm.state === 'complete') {
+      this.elCallWaveText.textContent = 'Final Wave';
+      this.elWavePreview.textContent = '';
+    } else {
+      this.elCallWaveText.textContent = 'Spawning...';
+      this.elWavePreview.textContent = '';
+    }
+
+    // Update ability cooldown badges
+    for (const btn of this.elAbilities.querySelectorAll('.ability-btn')) {
+      const id = btn.dataset.ability;
+      const cd = this.world.abilities.getCooldown(id);
+      const ready = cd <= 0;
+      btn.disabled = !ready;
+      btn.classList.toggle('active', targetingAbilityId === id);
+      const cdEl = btn.querySelector('.ab-cd');
+      if (cdEl) cdEl.textContent = ready ? 'READY' : `${Math.ceil(cd)}s`;
+    }
+
+    if (debugVisible) {
+      const fps = frameMs > 0 ? Math.round(1000 / frameMs) : 60;
+      this.elDebugMetrics.textContent =
+        `FPS:${fps} (${frameMs.toFixed(1)}ms) | E:${this.world.enemies.length} T:${this.world.towers.length} P:${this.world.projectiles.active.length}`;
+    }
+  }
+
+  _syncNextWavePreview(nextWave) {
+    if (!nextWave) {
+      this.elWavePreview.textContent = '';
+      return;
+    }
+    let hasGround = false;
+    let hasAir = false;
+    let hasBoss = false;
+    for (const g of nextWave.groups) {
+      const def = this.world.registry.enemies.get(g.enemy);
+      if (!def) continue;
+      if (def.layer === 'air') hasAir = true;
+      else hasGround = true;
+      if ((def.traits || []).includes('boss')) hasBoss = true;
+    }
+    const tags = [];
+    if (hasGround) tags.push('GND');
+    if (hasAir) tags.push('AIR');
+    if (hasBoss) tags.push('BOSS');
+    this.elWavePreview.textContent = tags.join('·');
+  }
+
+  _renderAbilities() {
+    this.elAbilities.innerHTML = '';
+    const unlocked = this.world.abilities.unlocked;
+    if (unlocked.length === 0) {
+      this.elAbilities.classList.add('hidden');
+      return;
+    }
+    this.elAbilities.classList.remove('hidden');
+    for (const ab of unlocked) {
+      const btn = document.createElement('button');
+      btn.className = 'ability-btn';
+      btn.dataset.ability = ab.id;
+      btn.title = ab.description;
+      btn.innerHTML = `<strong>${ab.shortName || ab.name}</strong><span class="ab-cd small">READY</span>`;
+      btn.addEventListener('click', () => this.cb.onSelectAbility(ab));
+      this.elAbilities.appendChild(btn);
+    }
+  }
+
+  showToast(msg) {
+    this.elToast.textContent = msg;
+    this.elToast.classList.remove('hidden');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      this.elToast.classList.add('hidden');
+    }, 2400);
+  }
+
+  destroy() {
+    clearTimeout(this._toastTimer);
+    for (const unsub of this._unsubs) unsub();
+    this._unsubs.length = 0;
+    this.btnCallWave.removeEventListener('click', this._onCallWave);
+    this.btnSpeed.removeEventListener('click', this._onSpeed);
+    this.btnMute.removeEventListener('click', this._onMute);
+    this.btnPause.removeEventListener('click', this._onPause);
+    this.elDebug.removeEventListener('click', this._onDebugClick);
+    this.elAbilities.innerHTML = '';
+    this.elToast.classList.add('hidden');
   }
 }

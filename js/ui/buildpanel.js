@@ -1,25 +1,123 @@
-const TYPE_COLOURS = {
-  kinetic: 'var(--dmg-kinetic)',
-  energy: 'var(--dmg-energy)',
-  thermal: 'var(--dmg-thermal)',
-  cryo: 'var(--dmg-cryo)',
-  explosive: 'var(--dmg-explosive)',
-  toxic: 'var(--dmg-toxic)',
-};
+// js/ui/buildpanel.js
+// Touch-first tower build palette and floating Confirm/Cancel placement bar.
 
-export function renderBuildPalette({ container, towers, credits, selectedTowerId, onSelect }) {
-  container.innerHTML = '';
-  towers.forEach((def, idx) => {
-    const btn = document.createElement('button');
-    btn.className = `palette-btn ${selectedTowerId === def.id ? 'selected' : ''} ${credits < def.cost ? 'unaffordable' : ''}`;
-    btn.dataset.index = String(idx + 1);
-    const colour = TYPE_COLOURS[def.stats.damageType] || 'var(--accent-primary)';
-    btn.innerHTML = `
-      <span class="palette-swatch" style="background:${colour}"></span>
-      <span class="palette-name">${def.name}</span>
-      <span class="palette-cost">${def.cost}</span>
-    `;
-    btn.onclick = () => onSelect(def);
-    container.appendChild(btn);
-  });
+export class BuildPanel {
+  constructor(world, callbacks) {
+    this.world = world;
+    this.cb = callbacks;
+    this.elPalette = document.getElementById('build-palette');
+    this.elPlacementBar = document.getElementById('placement-bar');
+    this.elPlacementStatus = document.getElementById('placement-status');
+    this.btnConfirm = document.getElementById('btn-confirm-build');
+    this.btnCancel = document.getElementById('btn-cancel-build');
+
+    this.towerDefs = (world.sector.towers || [])
+      .map((id) => world.registry.towers.get(id))
+      .filter(Boolean);
+
+    this._cards = new Map();
+    this._unsubs = [];
+
+    this._onConfirm = () => this.cb.onConfirmPlacement();
+    this._onCancel = () => this.cb.onCancelPlacement();
+    this.btnConfirm.addEventListener('click', this._onConfirm);
+    this.btnCancel.addEventListener('click', this._onCancel);
+
+    this._renderPalette();
+    this._unsubs.push(world.bus.on('credits:changed', () => this.syncAffordability()));
+    this.syncAffordability();
+  }
+
+  _renderPalette() {
+    this.elPalette.innerHTML = '';
+    this._cards.clear();
+
+    this.towerDefs.forEach((def, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tower-card';
+      btn.dataset.towerId = def.id;
+      btn.title = `${def.name} (${def.cost} CR) — ${def.description}`;
+
+      const keySpan = document.createElement('span');
+      keySpan.className = 'tower-card-key';
+      keySpan.textContent = String(idx + 1);
+
+      const icon = document.createElement('canvas');
+      icon.width = 68;
+      icon.height = 68;
+      const ictx = icon.getContext('2d');
+      ictx.save();
+      ictx.translate(34, 34);
+      ictx.scale(1.45, 1.45);
+      def.draw(ictx, { angle: -Math.PI / 4, tier: 1, flash: 0, stats: def.stats }, 0);
+      ictx.restore();
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'tower-card-name';
+      nameEl.textContent = def.name;
+
+      const costEl = document.createElement('span');
+      costEl.className = 'tower-card-cost';
+      costEl.textContent = `${def.cost}`;
+
+      btn.append(keySpan, icon, nameEl, costEl);
+
+      // Tap selects tower; dragging from palette onto map immediately enters drag-placement
+      btn.addEventListener('pointerdown', (e) => {
+        this.cb.onSelectTowerDef(def, e);
+      });
+
+      this.elPalette.appendChild(btn);
+      this._cards.set(def.id, btn);
+    });
+  }
+
+  getDefByIndex(index) {
+    return this.towerDefs[index] || null;
+  }
+
+  syncSelection(activeDefId) {
+    for (const [id, btn] of this._cards.entries()) {
+      btn.classList.toggle('selected', id === activeDefId);
+    }
+  }
+
+  syncAffordability() {
+    const cr = this.world.economy.credits;
+    for (const def of this.towerDefs) {
+      const btn = this._cards.get(def.id);
+      if (btn) btn.classList.toggle('unaffordable', cr < def.cost);
+    }
+  }
+
+  syncPlacementBar(placingDef, ghostTile, valid) {
+    if (!placingDef) {
+      this.elPlacementBar.classList.add('hidden');
+      return;
+    }
+    this.elPlacementBar.classList.remove('hidden');
+    if (!ghostTile) {
+      this.elPlacementStatus.textContent = `${placingDef.name} (${placingDef.cost} CR) — Tap a tile`;
+      this.btnConfirm.disabled = true;
+    } else if (valid) {
+      const ch = this.world.grid[ghostTile.y]?.[ghostTile.x];
+      const bonusNote = ch === '^' ? ' (+15% range)' : ch === '*' && placingDef.id === 'fabricator' ? ' (2× income!)' : '';
+      this.elPlacementStatus.textContent = `${placingDef.name}${bonusNote}`;
+      this.btnConfirm.disabled = false;
+    } else {
+      const reason = this.world.economy.canAfford(placingDef.cost) ? 'Invalid tile' : 'Insufficient credits';
+      this.elPlacementStatus.textContent = `${placingDef.name} — ${reason}`;
+      this.btnConfirm.disabled = true;
+    }
+  }
+
+  destroy() {
+    for (const unsub of this._unsubs) unsub();
+    this._unsubs.length = 0;
+    this.btnConfirm.removeEventListener('click', this._onConfirm);
+    this.btnCancel.removeEventListener('click', this._onCancel);
+    this.elPalette.innerHTML = '';
+    this.elPlacementBar.classList.add('hidden');
+  }
 }

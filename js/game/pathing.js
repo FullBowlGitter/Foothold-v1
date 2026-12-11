@@ -1,59 +1,97 @@
-export function buildPathLookup(sector) {
-  const map = new Map();
-  for (const path of sector.paths) {
-    const waypoints = path.waypoints;
-    let totalLength = 0;
+// js/game/pathing.js
+// Waypoint pathing behind a small `getRoute(world, enemy)` interface so maze flow-fields can plug in later.
+
+export function buildRoutes(sector) {
+  const routes = new Map();
+  const pathTiles = new Set();
+
+  for (const p of sector.paths) {
     const segments = [];
-    for (let i = 0; i < waypoints.length - 1; i++) {
-      const [x1, y1] = waypoints[i];
-      const [x2, y2] = waypoints[i + 1];
-      const len = Math.hypot(x2 - x1, y2 - y1);
-      segments.push({ x1, y1, x2, y2, len, startDist: totalLength });
+    let totalLength = 0;
+
+    for (let i = 0; i < p.waypoints.length - 1; i++) {
+      const a = p.waypoints[i];
+      const b = p.waypoints[i + 1];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      segments.push({
+        ax: a[0] + 0.5,
+        ay: a[1] + 0.5,
+        bx: b[0] + 0.5,
+        by: b[1] + 0.5,
+        len,
+        angle: Math.atan2(dy, dx),
+        startDist: totalLength,
+      });
       totalLength += len;
+
+      // Mark ground path tiles unbuildable via Bresenham / stepped sampling
+      if (!p.airOnly) {
+        const steps = Math.max(1, Math.ceil(len * 4));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          const tx = Math.round(a[0] + dx * t);
+          const ty = Math.round(a[1] + dy * t);
+          pathTiles.add(`${tx},${ty}`);
+        }
+      }
     }
-    map.set(path.id, { ...path, segments, totalLength });
+
+    routes.set(p.id, {
+      id: p.id,
+      from: p.from,
+      to: p.to,
+      airOnly: Boolean(p.airOnly),
+      waypoints: p.waypoints,
+      segments,
+      totalLength: Math.max(0.001, totalLength),
+    });
   }
-  return map;
+
+  // Also mark spawn & outpost tiles as unbuildable
+  for (const sp of sector.spawns) {
+    pathTiles.add(`${sp.pos[0]},${sp.pos[1]}`);
+  }
+  for (const op of sector.outposts) {
+    pathTiles.add(`${op.pos[0]},${op.pos[1]}`);
+  }
+
+  return { routes, pathTiles };
 }
 
-export function samplePath(pathData, distance) {
-  if (!pathData || pathData.segments.length === 0) {
-    return { x: 0, y: 0, done: true, progress: 1 };
+/**
+ * Primary interface for enemy navigation (Section 4.3 & 16.1).
+ * In v1 returns the authored polyline route; in future maze mode returns a flow-field route adapter.
+ */
+export function getRoute(world, enemy) {
+  return world.routes.get(enemy.routeId) || world.routes.values().next().value;
+}
+
+export function sampleRoute(route, distance) {
+  if (distance >= route.totalLength) {
+    const last = route.segments[route.segments.length - 1];
+    return {
+      x: last.bx,
+      y: last.by,
+      angle: last.angle,
+      progress: 1,
+      finished: true,
+    };
   }
-  if (distance >= pathData.totalLength) {
-    const last = pathData.waypoints[pathData.waypoints.length - 1];
-    return { x: last[0], y: last[1], done: true, progress: 1 };
-  }
-  for (const seg of pathData.segments) {
-    if (distance <= seg.startDist + seg.len) {
-      const t = seg.len > 0 ? (distance - seg.startDist) / seg.len : 0;
+  const d = Math.max(0, distance);
+  for (let i = 0; i < route.segments.length; i++) {
+    const seg = route.segments[i];
+    if (d <= seg.startDist + seg.len || i === route.segments.length - 1) {
+      const local = seg.len > 0 ? Math.min(1, (d - seg.startDist) / seg.len) : 1;
       return {
-        x: seg.x1 + (seg.x2 - seg.x1) * t,
-        y: seg.y1 + (seg.y2 - seg.y1) * t,
-        done: false,
-        progress: distance / pathData.totalLength,
+        x: seg.ax + (seg.bx - seg.ax) * local,
+        y: seg.ay + (seg.by - seg.ay) * local,
+        angle: seg.angle,
+        progress: d / route.totalLength,
+        finished: false,
       };
     }
   }
-  const last = pathData.waypoints[pathData.waypoints.length - 1];
-  return { x: last[0], y: last[1], done: true, progress: 1 };
-}
-
-export function getBlockedPathTiles(sector) {
-  const set = new Set();
-  for (const path of sector.paths) {
-    for (let i = 0; i < path.waypoints.length - 1; i++) {
-      let [x1, y1] = path.waypoints[i];
-      const [x2, y2] = path.waypoints[i + 1];
-      const steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-      for (let s = 0; s <= steps; s++) {
-        const tx = Math.round(x1 + ((x2 - x1) * s) / Math.max(1, steps));
-        const ty = Math.round(y1 + ((y2 - y1) * s) / Math.max(1, steps));
-        set.add(`${tx},${ty}`);
-      }
-    }
-  }
-  for (const op of sector.outposts) set.add(`${op.pos[0]},${op.pos[1]}`);
-  for (const sp of sector.spawns) set.add(`${sp.pos[0]},${sp.pos[1]}`);
-  return set;
+  return { x: 0, y: 0, angle: 0, progress: 0, finished: false };
 }

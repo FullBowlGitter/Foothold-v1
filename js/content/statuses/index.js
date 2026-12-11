@@ -1,0 +1,8 @@
+// js/content/statuses/index.js
+export const statuses = [
+  { id: 'slow', name: 'Slow', stacking: 'strongest', defaultDuration: 2.2, defaultStrength: 0.35 },
+  { id: 'burn', name: 'Burn', stacking: 'refresh', defaultDuration: 3.0, defaultDps: 8 },
+  { id: 'corrode', name: 'Corrode', stacking: 'stack', defaultDuration: 4.0, maxStacks: 5 },
+  { id: 'stun', name: 'Stun', stacking: 'refresh', defaultDuration: 0.8 },
+  { id: 'reveal', name: 'Reveal', stacking: 'refresh', defaultDuration: 4.0 },
+];

@@ -1,189 +1,433 @@
-import { totalStars } from '../engine/storage.js';
+// js/ui/campaignmap.js
+// M3 Campaign Layer: Orbit View (5 planets) and Planet Map (sector nodes, stars, difficulty, 3-star modifiers).
 
-export function createCampaignUI({ registry, getSave, saveAndRefresh, onLaunchSector, onOpenTech, onOpenSettings, onOpenTitle }) {
-  const screenOrbit = document.getElementById('screen-orbit');
-  const screenPlanet = document.getElementById('screen-planet');
-  const orbitCanvas = document.getElementById('orbit-canvas');
-  const planetCards = document.getElementById('planet-cards');
-  const planetCanvas = document.getElementById('planet-canvas');
-  const sectorNodesEl = document.getElementById('sector-nodes');
+export function isSectorUnlocked(sector, save) {
+  if (!sector.requires || sector.requires.length === 0) return true;
+  return sector.requires.every((reqId) => (save.sectors[reqId]?.stars || 0) >= 1);
+}
 
-  let selectedSector = null;
+export class OrbitView {
+  constructor(registry, getSave, callbacks) {
+    this.registry = registry;
+    this.getSave = getSave;
+    this.cb = callbacks;
+    this.canvas = document.getElementById('orbit-canvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.elRd = document.getElementById('orbit-rd-count');
+    this.elName = document.getElementById('orbit-planet-name');
+    this.elBlurb = document.getElementById('orbit-planet-blurb');
+    this.elStats = document.getElementById('orbit-planet-stats');
+    this.btnLand = document.getElementById('btn-orbit-land');
 
-  function isPlanetUnlocked(planet, save) {
-    if (!planet.unlock || planet.unlock === 'start') return true;
-    return save.unlockedTech.includes(planet.unlock);
-  }
+    this.selectedPlanet = registry.planets.get('keplers-rest') || registry.manifest.planets[0];
+    this._nodeHits = [];
+    this._raf = null;
+    this._time = 0;
 
-  function isSectorUnlocked(sector, save) {
-    if (!sector.requires || sector.requires.length === 0) return true;
-    return sector.requires.every((reqId) => (save.sectors[reqId]?.stars || 0) >= 1);
-  }
+    this._onClickCanvas = this._onClickCanvas.bind(this);
+    this._onResize = this._onResize.bind(this);
+    this._renderFrame = this._renderFrame.bind(this);
 
-  function renderOrbit() {
-    const save = getSave();
-    document.getElementById('orbit-rd').textContent = save.researchData;
-    document.getElementById('orbit-stars').textContent = totalStars(save);
-
-    // Draw orbital rings
-    const ctx = orbitCanvas.getContext('2d');
-    const w = (orbitCanvas.width = orbitCanvas.clientWidth || 800);
-    const h = (orbitCanvas.height = orbitCanvas.clientHeight || 400);
-    ctx.clearRect(0, 0, w, h);
-
-    const planets = [...registry.planets.values()];
-    planets.forEach((p, idx) => {
-      const cx = (w / (planets.length + 1)) * (idx + 1);
-      const cy = h * 0.4;
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-      ctx.beginPath();
-      ctx.arc(cx, cy, 56 * (p.orbit?.size || 1), 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = p.orbit?.colour || '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(cx, cy, 32 * (p.orbit?.size || 1), 0, Math.PI * 2);
-      ctx.fill();
+    this.canvas.addEventListener('pointerdown', this._onClickCanvas);
+    this.btnLand.addEventListener('click', () => {
+      if (this.selectedPlanet && !this.selectedPlanet.comingSoon) {
+        this.cb.onEnterPlanet(this.selectedPlanet.id);
+      }
     });
+  }
 
-    planetCards.innerHTML = '';
-    for (const planet of planets) {
-      const unlocked = isPlanetUnlocked(planet, save);
-      const pSectors = [...registry.sectors.values()].filter((s) => s.planet === planet.id);
-      const earned = pSectors.reduce((sum, s) => sum + (save.sectors[s.id]?.stars || 0), 0);
+  show() {
+    this.elRd.textContent = String(this.getSave().researchData);
+    this._syncCard();
+    this._onResize();
+    window.addEventListener('resize', this._onResize);
+    this._raf = requestAnimationFrame(this._renderFrame);
+  }
 
-      const card = document.createElement('div');
-      card.className = `planet-card ${unlocked ? '' : 'locked'}`;
-      card.innerHTML = `
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="planet-dot" style="background:${planet.orbit?.colour || '#38bdf8'}"></span>
-          <strong>${planet.name}</strong>
-        </div>
-        <p class="muted small-text">${planet.blurb}</p>
-        <div class="stat-line"><span>Progress</span><strong>★ ${earned} / ${pSectors.length * 3}</strong></div>
-      `;
-      const btn = document.createElement('button');
-      btn.className = 'btn btn-primary btn-block';
-      btn.textContent = unlocked ? 'Enter Orbit' : 'Requires Orbital Tech';
-      btn.disabled = !unlocked;
-      btn.onclick = () => {
-        save.selectedPlanet = planet.id;
-        saveAndRefresh();
-        openPlanetMap(planet.id);
-      };
-      card.appendChild(btn);
-      planetCards.appendChild(card);
+  hide() {
+    window.removeEventListener('resize', this._onResize);
+    if (this._raf !== null) {
+      cancelAnimationFrame(this._raf);
+      this._raf = null;
     }
   }
 
-  function openPlanetMap(planetId) {
-    const save = getSave();
-    const planet = registry.planets.get(planetId) || [...registry.planets.values()][0];
-    document.getElementById('planet-title').textContent = planet.name;
-    document.getElementById('planet-rd').textContent = save.researchData;
-    document.getElementById('planet-stars').textContent = totalStars(save);
+  _onResize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.w = Math.max(1, Math.floor(rect.width));
+    this.h = Math.max(1, Math.floor(rect.height));
+    this.canvas.width = Math.floor(this.w * dpr);
+    this.canvas.height = Math.floor(this.h * dpr);
+    this.dpr = dpr;
+  }
 
-    const sectors = [...registry.sectors.values()].filter((s) => s.planet === planet.id);
-    const ctx = planetCanvas.getContext('2d');
-    const w = (planetCanvas.width = planetCanvas.clientWidth || 640);
-    const h = (planetCanvas.height = planetCanvas.clientHeight || 400);
+  _syncCard() {
+    const p = this.selectedPlanet;
+    const save = this.getSave();
+    const sectors = this.registry.sectorsByPlanet(p.id);
+    const secured = sectors.filter((s) => (save.sectors[s.id]?.stars || 0) >= 1).length;
+    const totalStars = sectors.reduce((sum, s) => sum + (save.sectors[s.id]?.stars || 0), 0);
 
-    ctx.fillStyle = planet.palette.ground;
+    this.elName.textContent = p.name;
+    this.elBlurb.textContent = p.blurb;
+    this.elStats.innerHTML = p.comingSoon
+      ? `<span class="stat-chip">Status: Orbital Survey Pending</span>`
+      : `<span class="stat-chip">Sectors: ${secured}/${sectors.length}</span>
+         <span class="stat-chip">Stars: ${totalStars}/${sectors.length * 3} ★</span>`;
+
+    this.btnLand.disabled = Boolean(p.comingSoon);
+    this.btnLand.textContent = p.comingSoon ? 'Coming in M4 / M5' : `Open ${p.name} Map`;
+  }
+
+  _onClickCanvas(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    for (const hit of this._nodeHits) {
+      if (Math.hypot(x - hit.x, y - hit.y) <= hit.r + 18) {
+        this.selectedPlanet = hit.planet;
+        this._syncCard();
+        this.cb.onUiClick?.();
+        return;
+      }
+    }
+  }
+
+  _renderFrame(now) {
+    this._raf = requestAnimationFrame(this._renderFrame);
+    this._time = now * 0.001;
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const maxR = Math.min(w, h) * 0.44;
+
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.fillStyle = '#070e14';
     ctx.fillRect(0, 0, w, h);
 
-    // Draw route lines between prerequisite sectors
-    ctx.strokeStyle = planet.palette.accent;
-    ctx.lineWidth = 3;
-    for (const sec of sectors) {
-      for (const reqId of sec.requires || []) {
-        const prev = registry.sectors.get(reqId);
-        if (!prev) continue;
+    // Starfield
+    ctx.fillStyle = 'rgba(234, 244, 248, 0.35)';
+    for (let i = 0; i < 60; i++) {
+      const sx = ((i * 197.3) % 1) * w;
+      const sy = ((i * 313.7) % 1) * h;
+      ctx.fillRect(sx, sy, (i % 3) === 0 ? 2 : 1.2, (i % 3) === 0 ? 2 : 1.2);
+    }
+
+    // Central star
+    ctx.save();
+    ctx.shadowColor = '#facc15';
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(12, maxR * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    this._nodeHits.length = 0;
+    const planets = this.registry.manifest.planets;
+
+    for (const p of planets) {
+      const orb = p.orbit || { distance: 0.3, angle: 0, size: 1, colour: '#9be564' };
+      const rOrbit = maxR * orb.distance;
+      ctx.strokeStyle = p.comingSoon ? 'rgba(142, 169, 184, 0.14)' : 'rgba(155, 229, 100, 0.3)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rOrbit, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const ang = orb.angle + this._time * (0.04 / (orb.distance + 0.2));
+      const px = cx + Math.cos(ang) * rOrbit;
+      const py = cy + Math.sin(ang) * rOrbit;
+      const pr = Math.max(11, maxR * 0.068 * orb.size);
+      const isSelected = this.selectedPlanet?.id === p.id;
+
+      if (isSelected) {
+        ctx.strokeStyle = '#38d9f5';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(prev.mapPos[0] * w, prev.mapPos[1] * h);
-        ctx.lineTo(sec.mapPos[0] * w, sec.mapPos[1] * h);
+        ctx.arc(px, py, pr + 7, 0, Math.PI * 2);
         ctx.stroke();
+      }
+
+      ctx.save();
+      if (!p.comingSoon) {
+        ctx.shadowColor = orb.colour;
+        ctx.shadowBlur = 14;
+      }
+      ctx.fillStyle = orb.colour;
+      ctx.globalAlpha = p.comingSoon ? 0.48 : 1;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = p.comingSoon ? '#8ea9b8' : '#eaf4f8';
+      ctx.font = '600 12px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.name, px, py + pr + 16);
+
+      this._nodeHits.push({ planet: p, x: px, y: py, r: pr });
+    }
+
+    ctx.restore();
+  }
+}
+
+export class PlanetMapView {
+  constructor(registry, getSave, callbacks) {
+    this.registry = registry;
+    this.getSave = getSave;
+    this.cb = callbacks;
+
+    this.canvas = document.getElementById('planet-canvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.elHeader = document.getElementById('planet-header-name');
+    this.elRd = document.getElementById('planet-rd-count');
+    this.elName = document.getElementById('briefing-name');
+    this.elStars = document.getElementById('briefing-stars');
+    this.elDesc = document.getElementById('briefing-desc');
+    this.elMeta = document.getElementById('briefing-meta');
+    this.elDiffPicker = document.getElementById('difficulty-picker');
+    this.elModGroup = document.getElementById('modifiers-group');
+    this.elModList = document.getElementById('modifiers-list');
+    this.btnLaunch = document.getElementById('btn-launch-sector');
+
+    this.planet = null;
+    this.sectors = [];
+    this.selectedSector = null;
+    this.selectedDifficulty = 'pioneer';
+    this.selectedModifiers = new Set();
+    this._nodeHits = [];
+
+    this._onClickCanvas = this._onClickCanvas.bind(this);
+    this._onResize = this._onResize.bind(this);
+
+    this.canvas.addEventListener('pointerdown', this._onClickCanvas);
+    this.elDiffPicker.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-diff]');
+      if (!btn) return;
+      this.selectedDifficulty = btn.dataset.diff;
+      this.cb.onDifficultyChange?.(this.selectedDifficulty);
+      this._syncDifficultyButtons();
+    });
+    this.btnLaunch.addEventListener('click', () => {
+      if (!this.selectedSector) return;
+      if (!isSectorUnlocked(this.selectedSector, this.getSave())) return;
+      this.cb.onLaunchSector({
+        sectorId: this.selectedSector.id,
+        difficulty: this.selectedDifficulty,
+        modifiers: [...this.selectedModifiers],
+      });
+    });
+  }
+
+  show(planetId) {
+    const save = this.getSave();
+    this.planet = this.registry.planets.get(planetId);
+    this.sectors = this.registry.sectorsByPlanet(planetId);
+    this.selectedDifficulty = save.settings.difficulty || 'pioneer';
+    this.selectedModifiers.clear();
+
+    // Pick first unlocked uncompleted sector, else last unlocked
+    const unlocked = this.sectors.filter((s) => isSectorUnlocked(s, save));
+    this.selectedSector = unlocked.find((s) => !(save.sectors[s.id]?.stars)) || unlocked[unlocked.length - 1] || this.sectors[0];
+
+    this.elHeader.textContent = this.planet.name.toUpperCase();
+    this.elRd.textContent = String(save.researchData);
+    this._syncDifficultyButtons();
+    this._syncBriefing();
+
+    this._onResize();
+    window.addEventListener('resize', this._onResize);
+  }
+
+  hide() {
+    window.removeEventListener('resize', this._onResize);
+  }
+
+  _syncDifficultyButtons() {
+    for (const btn of this.elDiffPicker.querySelectorAll('.seg-btn')) {
+      btn.classList.toggle('active', btn.dataset.diff === this.selectedDifficulty);
+    }
+  }
+
+  _syncBriefing() {
+    const s = this.selectedSector;
+    if (!s) return;
+    const save = this.getSave();
+    const record = save.sectors[s.id];
+    const stars = record?.stars || 0;
+    const unlocked = isSectorUnlocked(s, save);
+
+    this.elName.textContent = s.name;
+    this.elStars.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    this.elDesc.textContent = unlocked
+      ? s.description
+      : `Locked — secure ${s.requires.map((r) => this.registry.sectors.get(r)?.name || r).join(' & ')} first.`;
+
+    this.elMeta.innerHTML = `
+      <span class="stat-chip">${s.waves.length} Waves</span>
+      <span class="stat-chip">${s.startingCredits} CR</span>
+      <span class="stat-chip">+${s.researchReward || 20} RD</span>
+      ${s.hazards?.length ? `<span class="stat-chip">Hazard: ${s.hazards.join(', ')}</span>` : ''}
+      ${record?.bestScore ? `<span class="stat-chip">Best: ${record.bestScore}</span>` : ''}
+    `;
+
+    // 3-star replay modifiers
+    if (stars >= 3) {
+      this.elModGroup.classList.remove('hidden');
+      this.elModList.innerHTML = '';
+      for (const m of this.registry.manifest.modifiers) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `mod-toggle ${this.selectedModifiers.has(m.id) ? 'active' : ''}`;
+        btn.innerHTML = `<div><strong>${m.name}</strong><div class="small muted">${m.description}</div></div>`;
+        btn.addEventListener('click', () => {
+          if (this.selectedModifiers.has(m.id)) this.selectedModifiers.delete(m.id);
+          else this.selectedModifiers.add(m.id);
+          btn.classList.toggle('active', this.selectedModifiers.has(m.id));
+        });
+        this.elModList.appendChild(btn);
+      }
+    } else {
+      this.elModGroup.classList.add('hidden');
+      this.selectedModifiers.clear();
+    }
+
+    this.btnLaunch.disabled = !unlocked;
+    this.btnLaunch.textContent = unlocked ? 'Deploy Outpost' : 'Sector Locked';
+  }
+
+  _onResize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.w = Math.max(1, Math.floor(rect.width));
+    this.h = Math.max(1, Math.floor(rect.height));
+    this.canvas.width = Math.floor(this.w * dpr);
+    this.canvas.height = Math.floor(this.h * dpr);
+    this.dpr = dpr;
+    this.draw();
+  }
+
+  _onClickCanvas(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    for (const hit of this._nodeHits) {
+      if (Math.hypot(x - hit.x, y - hit.y) <= 34) {
+        this.selectedSector = hit.sector;
+        this.selectedModifiers.clear();
+        this._syncBriefing();
+        this.draw();
+        this.cb.onUiClick?.();
+        return;
+      }
+    }
+  }
+
+  draw() {
+    if (!this.planet) return;
+    const ctx = this.ctx;
+    const save = this.getSave();
+    const pal = this.planet.palette;
+    const w = this.w;
+    const h = this.h;
+
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+    // Stylized planet backdrop
+    ctx.fillStyle = pal.sky;
+    ctx.fillRect(0, 0, w, h);
+
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.55);
+    grad.addColorStop(0, pal.ground);
+    grad.addColorStop(1, pal.sky);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Tactical grid lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    for (let gx = 40; gx < w; gx += 48) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+    }
+    for (let gy = 40; gy < h; gy += 48) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+    }
+
+    const posOf = (s) => ({
+      x: 48 + s.mapPos[0] * (w - 96),
+      y: 48 + s.mapPos[1] * (h - 96),
+    });
+
+    // Draw prerequisite connections
+    for (const s of this.sectors) {
+      const dst = posOf(s);
+      const unlocked = isSectorUnlocked(s, save);
+      for (const reqId of s.requires || []) {
+        const req = this.registry.sectors.get(reqId);
+        if (!req) continue;
+        const src = posOf(req);
+        ctx.strokeStyle = unlocked ? pal.accent + 'aa' : 'rgba(142, 169, 184, 0.28)';
+        ctx.lineWidth = unlocked ? 2.5 : 1.5;
+        ctx.setLineDash(unlocked ? [] : [6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(src.x, src.y);
+        ctx.lineTo(dst.x, dst.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
     }
 
-    sectorNodesEl.innerHTML = '';
-    for (const sec of sectors) {
-      const unlocked = isSectorUnlocked(sec, save);
-      const stars = save.sectors[sec.id]?.stars || 0;
-      const btn = document.createElement('button');
-      btn.className = `sector-node ${unlocked ? '' : 'locked'} ${stars > 0 ? 'cleared' : ''} ${selectedSector?.id === sec.id ? 'selected' : ''}`;
-      btn.style.left = `${sec.mapPos[0] * 100}%`;
-      btn.style.top = `${sec.mapPos[1] * 100}%`;
-      btn.innerHTML = `
-        <strong style="font-size:0.78rem">${sec.name}</strong>
-        <span style="font-size:0.72rem;color:#facc15">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>
-      `;
-      btn.disabled = !unlocked;
-      btn.onclick = () => selectSector(sec);
-      sectorNodesEl.appendChild(btn);
+    // Draw sector nodes
+    this._nodeHits.length = 0;
+    for (const s of this.sectors) {
+      const { x, y } = posOf(s);
+      const unlocked = isSectorUnlocked(s, save);
+      const stars = save.sectors[s.id]?.stars || 0;
+      const isSelected = this.selectedSector?.id === s.id;
+
+      if (isSelected) {
+        ctx.strokeStyle = '#38d9f5';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(x, y, 24, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.save();
+      if (stars > 0) {
+        ctx.shadowColor = pal.accent;
+        ctx.shadowBlur = 14;
+      }
+      ctx.fillStyle = stars > 0 ? pal.accent : unlocked ? '#192d3c' : '#101820';
+      ctx.strokeStyle = stars > 0 ? '#ffffff' : unlocked ? pal.accent : '#475569';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(x, y, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = unlocked ? '#eaf4f8' : '#64748b';
+      ctx.font = '600 13px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(s.name, x, y + 32);
+
+      if (stars > 0) {
+        ctx.fillStyle = '#ffb84d';
+        ctx.font = '12px sans-serif';
+        ctx.fillText('★'.repeat(stars) + '☆'.repeat(3 - stars), x, y - 22);
+      }
+
+      this._nodeHits.push({ sector: s, x, y });
     }
 
-    if (!selectedSector || selectedSector.planet !== planet.id) {
-      selectSector(sectors[0]);
-    }
+    ctx.restore();
   }
-
-  function selectSector(sector) {
-    selectedSector = sector;
-    const save = getSave();
-    const meta = document.getElementById('brief-meta');
-    if (!sector) {
-      meta.classList.add('hidden');
-      return;
-    }
-    meta.classList.remove('hidden');
-    const record = save.sectors[sector.id] || { stars: 0 };
-    document.getElementById('brief-name').textContent = sector.name;
-    document.getElementById('brief-desc').textContent = sector.description;
-    document.getElementById('brief-stars').textContent = '★'.repeat(record.stars) + '☆'.repeat(3 - record.stars);
-    document.getElementById('brief-integrity').textContent = sector.outposts.reduce((s, o) => s + o.integrity, 0);
-    document.getElementById('brief-credits').textContent = sector.startingCredits;
-    document.getElementById('brief-waves').textContent = sector.waves.length;
-    document.getElementById('brief-reward').textContent = `+${sector.researchReward || 15} RD`;
-
-    const diffSel = document.getElementById('select-difficulty');
-    diffSel.value = save.difficulty || 'pioneer';
-
-    const modGroup = document.getElementById('modifier-group');
-    if (record.stars >= 3) {
-      modGroup.classList.remove('hidden');
-    } else {
-      modGroup.classList.add('hidden');
-      document.getElementById('select-modifier').value = 'none';
-    }
-
-    // Highlight selected node
-    for (const node of sectorNodesEl.children) {
-      node.classList.toggle('selected', node.textContent.includes(sector.name));
-    }
-  }
-
-  document.getElementById('btn-orbit-title').onclick = onOpenTitle;
-  document.getElementById('btn-orbit-tech').onclick = onOpenTech;
-  document.getElementById('btn-orbit-settings').onclick = onOpenSettings;
-
-  document.getElementById('btn-planet-orbit').onclick = () => {
-    screenPlanet.classList.add('hidden');
-    screenOrbit.classList.remove('hidden');
-    renderOrbit();
-  };
-  document.getElementById('btn-planet-tech').onclick = onOpenTech;
-  document.getElementById('btn-planet-settings').onclick = onOpenSettings;
-
-  document.getElementById('btn-launch-sector').onclick = () => {
-    if (!selectedSector) return;
-    const save = getSave();
-    save.difficulty = document.getElementById('select-difficulty').value;
-    saveAndRefresh();
-    onLaunchSector(selectedSector, {
-      difficulty: save.difficulty,
-      modifier: document.getElementById('select-modifier').value,
-    });
-  };
-
-  return { renderOrbit, openPlanetMap };
 }

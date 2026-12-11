@@ -1,239 +1,771 @@
-const DAMAGE_COLOURS = {
-  kinetic: '#38bdf8',
-  energy: '#a855f7',
-  thermal: '#f97316',
-  cryo: '#22d3ee',
-  explosive: '#eab308',
-  toxic: '#84cc16',
+// js/engine/renderer.js
+// Three-layer Canvas 2D renderer: pre-rendered terrain layer, entity layer, overlay layer.
+// Uses DPR capped at 2 and cached offscreen glow sprites for 60 FPS on iPhone/iPad.
+
+import { RNG } from './rng.js';
+
+export const DAMAGE_COLORS = {
+  kinetic: '#e2e8f0',
+  energy: '#38d9f5',
+  thermal: '#ff7a3d',
+  cryo: '#7dd3fc',
+  explosive: '#facc15',
+  toxic: '#a3e635',
+  none: '#9be564',
 };
 
-export function createRenderer(canvas) {
-  const ctx = canvas.getContext('2d');
-  const terrainCanvas = document.createElement('canvas');
-  const terrainCtx = terrainCanvas.getContext('2d');
-  const glowCache = new Map();
+export const DAMAGE_COLORS_CB = {
+  kinetic: '#ffffff',
+  energy: '#56b4e9',
+  thermal: '#d55e00',
+  cryo: '#0072b2',
+  explosive: '#f0e442',
+  toxic: '#cc79a7',
+  none: '#56b4e9',
+};
 
-  let view = {
-    tileSize: 44,
-    scale: 1,
-    offsetX: 0,
-    offsetY: 0,
-    panX: 0,
-    panY: 0,
-    zoom: 1,
-  };
+export function getDamageColor(type, colorblind = false) {
+  const map = colorblind ? DAMAGE_COLORS_CB : DAMAGE_COLORS;
+  return map[type] || map.kinetic;
+}
 
-  function getGlowSprite(colour, radius) {
-    const key = `${colour}:${Math.round(radius)}`;
-    if (glowCache.has(key)) return glowCache.get(key);
-    const size = Math.ceil(radius * 4);
-    const off = document.createElement('canvas');
-    off.width = size;
-    off.height = size;
-    const octx = off.getContext('2d');
-    const c = size / 2;
-    const grad = octx.createRadialGradient(c, c, 1, c, c, radius * 1.8);
-    grad.addColorStop(0, colour);
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    octx.fillStyle = grad;
-    octx.fillRect(0, 0, size, size);
-    glowCache.set(key, off);
-    return off;
+/**
+ * Distinct vector shape per damage type (accessibility requirement 10.2).
+ */
+export function drawDamageShape(ctx, type, x, y, r, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  switch (type) {
+    case 'kinetic': // diamond
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.75, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r * 0.75, 0);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'energy': // 4-point star
+      for (let i = 0; i < 8; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.35;
+        const a = (i * Math.PI) / 4;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'thermal': // flame triangle
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.85, r * 0.75);
+      ctx.lineTo(-r * 0.85, r * 0.75);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'cryo': // hexagon
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'explosive': // 8-point burst
+      for (let i = 0; i < 16; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.5;
+        const a = (i * Math.PI) / 8;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'toxic': // hollow ring + dot
+      ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1.5, r * 0.3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    default:
+      ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+  }
+  ctx.restore();
+}
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.dpr = 1;
+    this.viewW = 640;
+    this.viewH = 360;
+
+    // Layer 1: Pre-rendered static terrain
+    this.terrainCanvas = document.createElement('canvas');
+    this.terrainCtx = this.terrainCanvas.getContext('2d');
+    this._terrainDirty = true;
+
+    // Cached offscreen glow sprites keyed by `${color}:${bucketRadius}`
+    this._glowCache = new Map();
+
+    // Camera state
+    this.camera = {
+      tileSize: 36,
+      offsetX: 0,
+      offsetY: 0,
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      canPan: false,
+    };
+
+    // Visual preferences & FX
+    this.colorblind = false;
+    this.reducedMotion = false;
+    this.debug = false;
+    this.shakeTime = 0;
+    this.shakeMag = 0;
   }
 
-  function bakeTerrain(world) {
-    const ts = view.tileSize;
-    terrainCanvas.width = world.cols * ts;
-    terrainCanvas.height = world.rows * ts;
+  setPreferences({ colorblind, reducedMotion }) {
+    if (typeof colorblind === 'boolean') this.colorblind = colorblind;
+    if (typeof reducedMotion === 'boolean') this.reducedMotion = reducedMotion;
+  }
+
+  triggerShake(magnitude = 5, duration = 0.2) {
+    if (this.reducedMotion) return;
+    this.shakeMag = Math.max(this.shakeMag, magnitude);
+    this.shakeTime = Math.max(this.shakeTime, duration);
+  }
+
+  invalidateTerrain() {
+    this._terrainDirty = true;
+  }
+
+  resize(world) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.viewW = Math.max(1, Math.floor(rect.width));
+    this.viewH = Math.max(1, Math.floor(rect.height));
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.canvas.width = Math.floor(this.viewW * this.dpr);
+    this.canvas.height = Math.floor(this.viewH * this.dpr);
+
+    if (world) {
+      this._fitCamera(world);
+      this._terrainDirty = true;
+    }
+  }
+
+  _fitCamera(world) {
+    const pad = 10;
+    const availW = Math.max(100, this.viewW - pad * 2);
+    const availH = Math.max(100, this.viewH - pad * 2);
+    const baseTile = Math.min(availW / world.cols, availH / world.rows);
+
+    this.camera.canPan = Boolean(world.sector.panCamera) || baseTile < 28;
+    this.camera.tileSize = this.camera.canPan ? Math.max(baseTile, 28) : baseTile;
+    this.camera.zoom = 1;
+    this.camera.panX = 0;
+    this.camera.panY = 0;
+    this._updateOffsets(world);
+  }
+
+  _updateOffsets(world) {
+    const ts = this.camera.tileSize * this.camera.zoom;
+    const mapW = world.cols * ts;
+    const mapH = world.rows * ts;
+    const baseOffsetX = (this.viewW - mapW) * 0.5;
+    const baseOffsetY = (this.viewH - mapH) * 0.5;
+
+    if (this.camera.canPan) {
+      const maxPanX = Math.max(0, (mapW - this.viewW) * 0.5 + 24);
+      const maxPanY = Math.max(0, (mapH - this.viewH) * 0.5 + 24);
+      this.camera.panX = Math.max(-maxPanX, Math.min(maxPanX, this.camera.panX));
+      this.camera.panY = Math.max(-maxPanY, Math.min(maxPanY, this.camera.panY));
+    } else {
+      this.camera.panX = 0;
+      this.camera.panY = 0;
+    }
+
+    this.camera.offsetX = baseOffsetX + this.camera.panX;
+    this.camera.offsetY = baseOffsetY + this.camera.panY;
+  }
+
+  panBy(dx, dy, world) {
+    if (!this.camera.canPan) return;
+    this.camera.panX += dx;
+    this.camera.panY += dy;
+    this._updateOffsets(world);
+  }
+
+  zoomBy(factor, world) {
+    if (!this.camera.canPan) return;
+    this.camera.zoom = Math.max(1, Math.min(2.5, this.camera.zoom * factor));
+    this._updateOffsets(world);
+  }
+
+  screenToWorld(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const ts = this.camera.tileSize * this.camera.zoom;
+    return {
+      wx: (sx - this.camera.offsetX) / ts,
+      wy: (sy - this.camera.offsetY) / ts,
+      sx,
+      sy,
+    };
+  }
+
+  worldToScreen(wx, wy) {
+    const ts = this.camera.tileSize * this.camera.zoom;
+    return {
+      x: this.camera.offsetX + wx * ts,
+      y: this.camera.offsetY + wy * ts,
+    };
+  }
+
+  getGlowSprite(color, radius) {
+    const bucket = Math.max(12, Math.round(radius / 4) * 4);
+    const key = `${color}:${bucket}`;
+    let sprite = this._glowCache.get(key);
+    if (sprite) return sprite;
+
+    const size = bucket * 2;
+    sprite = document.createElement('canvas');
+    sprite.width = size;
+    sprite.height = size;
+    const gctx = sprite.getContext('2d');
+    const grad = gctx.createRadialGradient(bucket, bucket, 1, bucket, bucket, bucket);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.35, color + '88');
+    grad.addColorStop(1, color + '00');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, size, size);
+    this._glowCache.set(key, sprite);
+    return sprite;
+  }
+
+  drawGlow(ctx, x, y, radius, color, alpha = 0.6) {
+    const sprite = this.getGlowSprite(color, radius);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
+
+  _buildTerrainLayer(world) {
+    const ts = Math.ceil(this.camera.tileSize * this.dpr);
+    this.terrainCanvas.width = world.cols * ts;
+    this.terrainCanvas.height = world.rows * ts;
+    const ctx = this.terrainCtx;
     const pal = world.planet.palette;
+    const rng = new RNG(world.sector.id);
 
-    terrainCtx.fillStyle = pal.ground;
-    terrainCtx.fillRect(0, 0, terrainCanvas.width, terrainCanvas.height);
+    ctx.save();
+    ctx.scale(ts, ts);
 
+    // Base ground fill
+    ctx.fillStyle = pal.ground;
+    ctx.fillRect(0, 0, world.cols, world.rows);
+
+    // Optional planet procedural terrain routine
+    if (typeof world.planet.drawTerrain === 'function') {
+      world.planet.drawTerrain(ctx, world.grid, pal, rng);
+    }
+
+    // Tile features
     for (let y = 0; y < world.rows; y++) {
       for (let x = 0; x < world.cols; x++) {
         const ch = world.grid[y][x];
-        const px = x * ts;
-        const py = y * ts;
+        // Subtle grid line
+        ctx.strokeStyle = 'rgba(255,255,255,0.055)';
+        ctx.lineWidth = 0.03;
+        ctx.strokeRect(x, y, 1, 1);
+
         if (ch === '#') {
-          terrainCtx.fillStyle = '#141d17';
-          terrainCtx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+          ctx.fillStyle = 'rgba(8, 16, 12, 0.65)';
+          ctx.fillRect(x + 0.06, y + 0.06, 0.88, 0.88);
+          ctx.fillStyle = 'rgba(255,255,255,0.08)';
+          ctx.beginPath();
+          ctx.moveTo(x + 0.2, y + 0.78);
+          ctx.lineTo(x + 0.5, y + 0.22);
+          ctx.lineTo(x + 0.82, y + 0.78);
+          ctx.closePath();
+          ctx.fill();
         } else if (ch === '~') {
-          terrainCtx.fillStyle = '#1b4965';
-          terrainCtx.fillRect(px, py, ts, ts);
+          ctx.fillStyle = pal.water || '#153b4f';
+          ctx.fillRect(x, y, 1, 1);
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.22)';
+          ctx.lineWidth = 0.04;
+          ctx.beginPath();
+          ctx.moveTo(x + 0.15, y + 0.4);
+          ctx.quadraticCurveTo(x + 0.5, y + 0.28, x + 0.85, y + 0.4);
+          ctx.moveTo(x + 0.15, y + 0.72);
+          ctx.quadraticCurveTo(x + 0.5, y + 0.6, x + 0.85, y + 0.72);
+          ctx.stroke();
         } else if (ch === '^') {
-          terrainCtx.fillStyle = 'rgba(255,255,255,0.12)';
-          terrainCtx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+          ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.92);
+          ctx.strokeStyle = pal.accent + '66';
+          ctx.lineWidth = 0.045;
+          ctx.strokeRect(x + 0.08, y + 0.08, 0.84, 0.84);
+          // Upward chevron marker for high ground (+15% range)
+          ctx.beginPath();
+          ctx.moveTo(x + 0.34, y + 0.58);
+          ctx.lineTo(x + 0.5, y + 0.38);
+          ctx.lineTo(x + 0.66, y + 0.58);
+          ctx.stroke();
         } else if (ch === '*') {
-          terrainCtx.fillStyle = 'rgba(250, 204, 21, 0.25)';
-          terrainCtx.beginPath();
-          terrainCtx.arc(px + ts / 2, py + ts / 2, ts * 0.28, 0, Math.PI * 2);
-          terrainCtx.fill();
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
+          ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.92);
+          ctx.strokeStyle = '#facc1588';
+          ctx.lineWidth = 0.045;
+          ctx.beginPath();
+          ctx.moveTo(x + 0.5, y + 0.22);
+          ctx.lineTo(x + 0.72, y + 0.5);
+          ctx.lineTo(x + 0.5, y + 0.78);
+          ctx.lineTo(x + 0.28, y + 0.5);
+          ctx.closePath();
+          ctx.stroke();
         }
-        terrainCtx.strokeStyle = 'rgba(255,255,255,0.06)';
-        terrainCtx.strokeRect(px, py, ts, ts);
       }
     }
 
     // Draw authored paths
-    terrainCtx.lineCap = 'round';
-    terrainCtx.lineJoin = 'round';
-    terrainCtx.strokeStyle = pal.path;
-    terrainCtx.lineWidth = ts * 0.56;
-    for (const path of world.sector.paths) {
-      terrainCtx.beginPath();
-      path.waypoints.forEach(([wx, wy], idx) => {
-        const cx = (wx + 0.5) * ts;
-        const cy = (wy + 0.5) * ts;
-        if (idx === 0) terrainCtx.moveTo(cx, cy);
-        else terrainCtx.lineTo(cx, cy);
-      });
-      terrainCtx.stroke();
-    }
-  }
+    for (const route of world.routes.values()) {
+      const pts = route.waypoints;
+      if (pts.length < 2) continue;
 
-  function resize(world) {
-    const parent = canvas.parentElement;
-    if (!parent || !world) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = parent.clientWidth;
-    const h = parent.clientHeight;
-    canvas.width = Math.max(1, Math.floor(w * dpr));
-    canvas.height = Math.max(1, Math.floor(h * dpr));
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
+      if (route.airOnly) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 217, 245, 0.22)';
+        ctx.setLineDash([0.25, 0.25]);
+        ctx.lineWidth = 0.12;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0] + 0.5, pts[0][1] + 0.5);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i][0] + 0.5, pts[i][1] + 0.5);
+        }
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
 
-    const mapW = world.cols * view.tileSize;
-    const mapH = world.rows * view.tileSize;
-    const baseScale = Math.min(w / mapW, h / mapH);
-    view.scale = baseScale * view.zoom;
-    view.offsetX = (w - mapW * view.scale) / 2 + view.panX;
-    view.offsetY = (h - mapH * view.scale) / 2 + view.panY;
-  }
-
-  function render(world, uiState) {
-    if (!world) return;
-    resize(world);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const ts = view.tileSize;
-
-    ctx.save();
-    ctx.scale(dpr, dpr);
-    ctx.fillStyle = world.planet.palette.sky || '#070b11';
-    ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
-
-    ctx.translate(view.offsetX, view.offsetY);
-    ctx.scale(view.scale, view.scale);
-
-    // Layer 1: Cached terrain
-    ctx.drawImage(terrainCanvas, 0, 0);
-
-    // Outposts
-    for (const op of world.outposts) {
-      const cx = (op.pos[0] + 0.5) * ts;
-      const cy = (op.pos[1] + 0.5) * ts;
       ctx.save();
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = '#0ea5e9';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+      ctx.lineWidth = 0.76;
       ctx.beginPath();
-      ctx.arc(cx, cy, ts * 0.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#e0f2fe';
-      ctx.lineWidth = 2.5;
+      ctx.moveTo(pts[0][0] + 0.5, pts[0][1] + 0.5);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i][0] + 0.5, pts[i][1] + 0.5);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = pal.path;
+      ctx.lineWidth = 0.62;
+      ctx.stroke();
+
+      // Center guide dashes
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 0.06;
+      ctx.setLineDash([0.22, 0.32]);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Layer 2: Towers & Enemies
-    for (const tower of world.towers) {
-      const cx = (tower.tx + 0.5) * ts;
-      const cy = (tower.ty + 0.5) * ts;
-      const col = DAMAGE_COLOURS[tower.stats.damageType] || '#9be564';
-      const glow = getGlowSprite(col, ts * 0.45);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(glow, cx - glow.width / 2, cy - glow.height / 2);
-      ctx.globalCompositeOperation = 'source-over';
+    // Spawn markers
+    for (const sp of world.sector.spawns) {
+      const sx = sp.pos[0] + 0.5;
+      const sy = sp.pos[1] + 0.5;
+      ctx.fillStyle = 'rgba(255, 92, 108, 0.28)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ff5c6c';
+      ctx.lineWidth = 0.06;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+    this._terrainDirty = false;
+  }
+
+  render(world, uiState, alpha, frameMs) {
+    const ctx = this.ctx;
+    const dpr = this.dpr;
+
+    if (this._terrainDirty) {
+      this._buildTerrainLayer(world);
+    }
+
+    // Decay screen shake
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeTime > 0) {
+      this.shakeTime = Math.max(0, this.shakeTime - 1 / 60);
+      const amt = this.shakeMag * (this.shakeTime / 0.2);
+      shakeX = (Math.random() - 0.5) * amt;
+      shakeY = (Math.random() - 0.5) * amt;
+      if (this.shakeTime <= 0) this.shakeMag = 0;
+    }
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Background sky
+    ctx.fillStyle = world.planet.palette.sky || '#091117';
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+    const ts = this.camera.tileSize * this.camera.zoom;
+    const ox = this.camera.offsetX + shakeX;
+    const oy = this.camera.offsetY + shakeY;
+
+    // Layer 1: Pre-rendered terrain blit
+    ctx.drawImage(this.terrainCanvas, ox, oy, world.cols * ts, world.rows * ts);
+
+    // Dynamic blocked hazard tiles (e.g., Kepler's Rest overgrowth)
+    for (const key of world.blockedDynamicTiles) {
+      const [tx, ty] = key.split(',').map(Number);
+      const px = ox + tx * ts;
+      const py = oy + ty * ts;
+      ctx.fillStyle = 'rgba(46, 125, 50, 0.72)';
+      ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
+      ctx.strokeStyle = world.planet.palette.accent;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px + 3, py + 3, ts - 6, ts - 6);
+    }
+
+    // Layer 2: Entities (outposts, towers, enemies, projectiles, effects)
+    const time = world.time;
+
+    // Outposts (live glow allowed for few key structures)
+    for (const op of world.outposts) {
+      const cx = ox + (op.x + 0.5) * ts;
+      const cy = oy + (op.y + 0.5) * ts;
+      const alive = op.integrity > 0;
+      const color = !alive ? '#55606e' : op.critical ? world.planet.palette.accent : '#38d9f5';
 
       ctx.save();
       ctx.translate(cx, cy);
-      tower.def.draw(ctx, tower, world.time, ts);
+      if (alive) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 14;
+      }
+      const r = ts * 0.42;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 - Math.PI / 6;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#112229';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+
+      // Integrity text
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${Math.max(10, Math.floor(ts * 0.3))}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(Math.max(0, Math.ceil(op.integrity))), 0, 1);
       ctx.restore();
     }
 
-    for (const enemy of world.enemies) {
-      if (!enemy.alive) continue;
-      const cx = (enemy.x + 0.5) * ts;
-      const cy = (enemy.y + 0.5) * ts;
+    // Towers
+    for (const tower of world.towers) {
+      const cx = ox + (tower.x + tower.w * 0.5) * ts;
+      const cy = oy + (tower.y + tower.h * 0.5) * ts;
+      const dmgColor = getDamageColor(tower.stats.damageType, this.colorblind);
+
+      // Cached glow sprite
+      this.drawGlow(ctx, cx, cy, ts * 0.62, dmgColor, tower.flash > 0 ? 0.8 : 0.35);
+
       ctx.save();
       ctx.translate(cx, cy);
-      enemy.def.draw(ctx, enemy, world.time, ts);
+      ctx.scale(ts / 40, ts / 40);
+      tower.def.draw(ctx, tower, time);
       ctx.restore();
 
-      // HP bar
-      const bw = ts * 0.65;
-      const ratio = Math.max(0, enemy.hp / enemy.maxHp);
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.fillRect(cx - bw / 2, cy - ts * 0.46, bw, 4);
-      ctx.fillStyle = enemy.statuses.cryo ? '#22d3ee' : '#9be564';
-      ctx.fillRect(cx - bw / 2, cy - ts * 0.46, bw * ratio, 4);
+      // Upgrade tier pips
+      if (tower.tier > 1) {
+        for (let p = 0; p < tower.tier; p++) {
+          ctx.fillStyle = tower.tier === 3 ? '#facc15' : world.planet.palette.accent;
+          ctx.beginPath();
+          ctx.arc(cx - 8 + p * 8, cy + ts * 0.38, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Enemies (interpolated between fixed sim steps)
+    for (const enemy of world.enemies) {
+      if (!enemy.alive) continue;
+      const ix = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
+      const iy = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
+      const cx = ox + ix * ts;
+      const cy = oy + iy * ts;
+      const isBoss = enemy.traits.includes('boss');
+
+      // Air shadow
+      if (enemy.layer === 'air') {
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + ts * 0.28, ts * 0.24, ts * 0.12, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Status aura glow
+      if (enemy.statuses.has('slow')) {
+        this.drawGlow(ctx, cx, cy, ts * 0.46, getDamageColor('cryo', this.colorblind), 0.55);
+      }
+      if (enemy.statuses.has('burn')) {
+        this.drawGlow(ctx, cx, cy, ts * 0.46, getDamageColor('thermal', this.colorblind), 0.55);
+      }
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (isBoss) {
+        ctx.shadowColor = enemy.phase >= 2 ? '#ff5c6c' : '#9be564';
+        ctx.shadowBlur = 16;
+      }
+      if (enemy.hitFlash > 0) {
+        ctx.globalAlpha = 0.85;
+      }
+      ctx.scale(ts / 40, ts / 40);
+      enemy.def.draw(ctx, enemy, time);
+      ctx.restore();
+
+      // Shield ring
+      if (enemy.shield > 0) {
+        ctx.strokeStyle = getDamageColor('energy', this.colorblind);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ts * (isBoss ? 0.52 : 0.34), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Health & Shield bar
+      const bw = isBoss ? ts * 1.1 : ts * 0.64;
+      const bh = isBoss ? 6 : 4;
+      const bx = cx - bw * 0.5;
+      const by = cy - ts * (isBoss ? 0.62 : 0.42);
+      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      const hpFrac = Math.max(0, enemy.hp / enemy.maxHp);
+      ctx.fillStyle = hpFrac > 0.5 ? '#9be564' : hpFrac > 0.25 ? '#ffb84d' : '#ff5c6c';
+      ctx.fillRect(bx, by, bw * hpFrac, bh);
+      if (enemy.maxShield > 0 && enemy.shield > 0) {
+        ctx.fillStyle = getDamageColor('energy', this.colorblind);
+        ctx.fillRect(bx, by - 3, bw * Math.max(0, enemy.shield / enemy.maxShield), 2);
+      }
     }
 
     // Projectiles
-    for (const p of world.projectiles) {
-      if (!p.active) continue;
-      const cx = (p.x + 0.5) * ts;
-      const cy = (p.y + 0.5) * ts;
-      ctx.fillStyle = DAMAGE_COLOURS[p.damageType] || '#ffffff';
-      ctx.beginPath();
-      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-      ctx.fill();
+    for (const p of world.projectiles.active) {
+      const ix = p.prevX + (p.x - p.prevX) * alpha;
+      const iy = p.prevY + (p.y - p.prevY) * alpha;
+      const cx = ox + ix * ts;
+      const cy = oy + iy * ts;
+      const col = getDamageColor(p.damageType, this.colorblind);
+      this.drawGlow(ctx, cx, cy, ts * 0.28, col, 0.7);
+      drawDamageShape(ctx, p.damageType, cx, cy, Math.max(3.5, ts * 0.13), col);
     }
 
-    // Layer 3: Placement preview & selection overlays
+    // Transient visual effects (chain arcs, rings, explosions, orbital beams)
+    for (const fx of world.effects) {
+      const frac = Math.max(0, fx.ttl / fx.maxTtl);
+      const col = fx.color || getDamageColor(fx.damageType, this.colorblind);
+      ctx.save();
+      ctx.globalAlpha = frac;
+      if (fx.kind === 'lightning' && fx.points && fx.points.length >= 2) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(ox + fx.points[0].x * ts, oy + fx.points[0].y * ts);
+        for (let i = 1; i < fx.points.length; i++) {
+          ctx.lineTo(ox + fx.points[i].x * ts, oy + fx.points[i].y * ts);
+        }
+        ctx.stroke();
+      } else if (fx.kind === 'ring') {
+        const r = fx.radius * (1 - frac * 0.45) * ts;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(ox + fx.x * ts, oy + fx.y * ts, Math.max(2, r), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (fx.kind === 'blast') {
+        const cx = ox + fx.x * ts;
+        const cy = oy + fx.y * ts;
+        const r = fx.radius * ts;
+        this.drawGlow(ctx, cx, cy, r * 1.15, col, frac * 0.85);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * (1.15 - frac * 0.4), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Particles
+    if (!this.reducedMotion) {
+      for (const pt of world.particles.active) {
+        const frac = Math.max(0, pt.ttl / pt.maxTtl);
+        ctx.globalAlpha = frac;
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(ox + pt.x * ts - pt.size * 0.5, oy + pt.y * ts - pt.size * 0.5, pt.size, pt.size);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Floating text
+    for (const ft of world.floatingTexts.active) {
+      const frac = Math.max(0, ft.ttl / ft.maxTtl);
+      ctx.save();
+      ctx.globalAlpha = frac;
+      ctx.font = `700 ${Math.max(11, Math.floor(ts * 0.3))}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ox + ft.x * ts, oy + ft.y * ts);
+      ctx.restore();
+    }
+
+    // Layer 3: Interactive overlays (selection ring, placement ghost, ability reticle, keyboard cursor, debug)
     if (uiState.selectedTower) {
       const t = uiState.selectedTower;
-      const cx = (t.tx + 0.5) * ts;
-      const cy = (t.ty + 0.5) * ts;
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+      const cx = ox + (t.x + t.w * 0.5) * ts;
+      const cy = oy + (t.y + t.h * 0.5) * ts;
+      this._drawRangeRing(ctx, cx, cy, t.effectiveRange * ts, t.stats.minRange ? t.stats.minRange * ts : 0, '#38d9f5');
+    }
+
+    if (uiState.selectedEnemy && uiState.selectedEnemy.alive) {
+      const e = uiState.selectedEnemy;
+      const cx = ox + e.x * ts;
+      const cy = oy + e.y * ts;
+      ctx.strokeStyle = '#ff5c6c';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(cx, cy, t.effectiveRange * ts, 0, Math.PI * 2);
+      ctx.arc(cx, cy, ts * 0.45, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    if (uiState.pendingBuild && uiState.hoverTile) {
-      const { tx, ty } = uiState.hoverTile;
-      const valid = uiState.canPlaceAt(tx, ty);
-      const cx = (tx + 0.5) * ts;
-      const cy = (ty + 0.5) * ts;
-      ctx.fillStyle = valid ? 'rgba(155, 229, 100, 0.35)' : 'rgba(239, 68, 68, 0.38)';
-      ctx.fillRect(tx * ts, ty * ts, ts, ts);
-      ctx.strokeStyle = valid ? '#9be564' : '#ef4444';
+    // Placement ghost
+    if (uiState.placingTower && uiState.ghostTile) {
+      const def = uiState.placingTower;
+      const { x: gx, y: gy } = uiState.ghostTile;
+      const [tw, th] = def.size || [1, 1];
+      const valid = world.canPlaceTower(def, gx, gy);
+      const cx = ox + (gx + tw * 0.5) * ts;
+      const cy = oy + (gy + th * 0.5) * ts;
+      const tint = valid ? '#9be564' : '#ff5c6c';
+
+      const highGroundBonus = world.grid[gy]?.[gx] === '^' ? 1.15 : 1;
+      const range = (def.stats.range || 0) * highGroundBonus;
+      if (range > 0) {
+        this._drawRangeRing(ctx, cx, cy, range * ts, (def.stats.minRange || 0) * ts, tint);
+      }
+
+      ctx.save();
+      ctx.fillStyle = valid ? 'rgba(155, 229, 100, 0.28)' : 'rgba(255, 92, 108, 0.3)';
+      ctx.strokeStyle = tint;
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, uiState.pendingBuild.stats.range * ts, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.fillRect(ox + gx * ts, oy + gy * ts, tw * ts, th * ts);
+      ctx.strokeRect(ox + gx * ts, oy + gy * ts, tw * ts, th * ts);
+
+      ctx.translate(cx, cy);
+      ctx.globalAlpha = 0.78;
+      ctx.scale(ts / 40, ts / 40);
+      def.draw(ctx, { angle: 0, tier: 1, flash: 0, stats: def.stats }, time);
+      ctx.restore();
+    }
+
+    // Orbital ability reticle
+    if (uiState.targetingAbility && uiState.abilityCursor) {
+      const ab = uiState.targetingAbility;
+      const cx = ox + uiState.abilityCursor.x * ts;
+      const cy = oy + uiState.abilityCursor.y * ts;
+      this._drawRangeRing(ctx, cx, cy, (ab.radius || 2.5) * ts, 0, '#ff7a3d');
+    }
+
+    // Keyboard navigation cursor
+    if (uiState.keyboardCursor) {
+      const { x, y } = uiState.keyboardCursor;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(ox + x * ts + 2, oy + y * ts + 2, ts - 4, ts - 4);
+      ctx.setLineDash([]);
+    }
+
+    // Debug overlay (?debug)
+    if (this.debug) {
+      this._renderDebug(ctx, world, ox, oy, ts, frameMs);
     }
 
     ctx.restore();
   }
 
-  return {
-    bakeTerrain,
-    render,
-    getViewTransform() {
-      return view;
-    },
-    resetCamera() {
-      view.panX = 0;
-      view.panY = 0;
-      view.zoom = 1;
-    },
-    panZoom({ dx, dy, zoomRatio }) {
-      view.panX += dx;
-      view.panY += dy;
-      view.zoom = Math.max(0.85, Math.min(2.4, view.zoom * zoomRatio));
-    },
-  };
+  _drawRangeRing(ctx, cx, cy, radiusPx, minRadiusPx, color) {
+    ctx.save();
+    ctx.fillStyle = color + '1a';
+    ctx.strokeStyle = color + 'bb';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radiusPx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (minRadiusPx > 0) {
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = '#ff5c6caa';
+      ctx.beginPath();
+      ctx.arc(cx, cy, minRadiusPx, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  _renderDebug(ctx, world, ox, oy, ts, frameMs) {
+    ctx.save();
+    // Draw exact waypoint lines and nodes
+    for (const route of world.routes.values()) {
+      ctx.strokeStyle = '#ffb84d';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      route.waypoints.forEach((pt, idx) => {
+        const px = ox + (pt[0] + 0.5) * ts;
+        const py = oy + (pt[1] + 0.5) * ts;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+    // Tower ranges
+    for (const t of world.towers) {
+      if (t.effectiveRange > 0) {
+        ctx.strokeStyle = 'rgba(255, 184, 77, 0.3)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(ox + (t.x + 0.5) * ts, oy + (t.y + 0.5) * ts, t.effectiveRange * ts, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
 }

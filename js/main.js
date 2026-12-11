@@ -1,425 +1,764 @@
+// js/main.js
+// Application bootstrap, content validation, screen routing, save persistence, and Gameplay Session lifecycle.
+
 import { buildRegistry } from './content/index.js';
-import { createEventBus } from './engine/events.js';
+import { GameLoop } from './engine/loop.js';
+import { Renderer } from './engine/renderer.js';
+import { InputController } from './engine/input.js';
+import { AudioEngine } from './engine/audio.js';
 import { loadSave, writeSave } from './engine/storage.js';
-import { createAudio } from './engine/audio.js';
-import { createGameLoop } from './engine/loop.js';
-import { createInputHandler } from './engine/input.js';
-import { createRenderer } from './engine/renderer.js';
-import { createWorld } from './game/world.js';
-import { createCampaignUI } from './ui/campaignmap.js';
-import { createMenusUI } from './ui/menus.js';
-import { renderBuildPalette } from './ui/buildpanel.js';
-import { renderInfoPanel } from './ui/infopanel.js';
-import { updateHud } from './ui/hud.js';
+import { World } from './game/world.js';
+import { HudController } from './ui/hud.js';
+import { BuildPanel } from './ui/buildpanel.js';
+import { InfoPanel } from './ui/infopanel.js';
+import { OrbitView, PlanetMapView, isSectorUnlocked } from './ui/campaignmap.js';
+import { TechTreeView, SettingsModal } from './ui/menus.js';
 
-const { registry, errors } = buildRegistry();
-if (errors.length > 0) {
-  const errScreen = document.getElementById('error-screen');
-  const errList = document.getElementById('error-list');
-  errScreen.classList.remove('hidden');
-  for (const msg of errors) {
-    const li = document.createElement('li');
-    li.textContent = msg;
-    errList.appendChild(li);
+const DEBUG_MODE = new URLSearchParams(window.location.search).has('debug');
+
+class FootholdApp {
+  constructor() {
+    this.save = loadSave();
+    this.audio = new AudioEngine();
+    this.audio.setMuted(!this.save.settings.sound);
+    this.currentScreen = null;
+    this.prevScreenForTech = 'orbit';
+    this.activePlanetId = 'keplers-rest';
+    this.session = null;
   }
-  throw new Error('Content validation failed');
-}
 
-let save = loadSave();
-const audio = createAudio();
-audio.setEnabled(save.settings.audio);
+  boot() {
+    // 1. Build and validate all content manifests
+    const { ok, errors, registry } = buildRegistry();
+    this.registry = registry;
 
-const screens = {
-  title: document.getElementById('screen-title'),
-  orbit: document.getElementById('screen-orbit'),
-  planet: document.getElementById('screen-planet'),
-  tech: document.getElementById('screen-tech'),
-  settings: document.getElementById('screen-settings'),
-  game: document.getElementById('screen-game'),
-};
+    if (!ok) {
+      this._showValidationErrors(errors);
+      return;
+    }
 
-let currentScreen = 'title';
-let previousScreen = 'orbit';
-
-function showScreen(name) {
-  previousScreen = currentScreen;
-  currentScreen = name;
-  for (const [key, el] of Object.entries(screens)) {
-    el.classList.toggle('hidden', key !== name);
+    this._applySettingsToDom();
+    this._initViews();
+    this._bindGlobalControls();
+    this.showScreen('title');
   }
-}
 
-function saveAndRefresh() {
-  writeSave(save);
-  audio.setEnabled(save.settings.audio);
-}
+  _showValidationErrors(errors) {
+    const screen = document.getElementById('screen-error');
+    const list = document.getElementById('error-list');
+    list.innerHTML = errors
+      .map((err) => `<li><strong>${err.file}</strong> → <code>${err.field}</code>: expected ${err.expected}</li>`)
+      .join('');
+    screen.classList.remove('hidden');
+  }
 
-const menusUI = createMenusUI({
-  registry,
-  getSave: () => save,
-  replaceSave: (next) => {
-    save = next;
-    saveAndRefresh();
-  },
-  saveAndRefresh,
-  onBackFromSubscreen: () => {
-    const target = previousScreen === 'game' ? 'planet' : previousScreen;
-    showScreen(target);
-    if (target === 'orbit') campaignUI.renderOrbit();
-    if (target === 'planet') campaignUI.openPlanetMap(save.selectedPlanet);
-  },
-});
-menusUI.syncSettingsUI();
+  _applySettingsToDom() {
+    const s = this.save.settings;
+    document.documentElement.dataset.colorblind = String(Boolean(s.colorblind));
+    document.documentElement.dataset.reducedMotion = String(Boolean(s.reducedMotion));
+    document.documentElement.dataset.textScale = s.largeText ? 'large' : 'normal';
+    this.audio.setMuted(!s.sound);
 
-const campaignUI = createCampaignUI({
-  registry,
-  getSave: () => save,
-  saveAndRefresh,
-  onLaunchSector: (sector, opts) => startSector(sector, opts),
-  onOpenTech: () => {
-    showScreen('tech');
-    menusUI.renderTechTree();
-  },
-  onOpenSettings: () => {
-    showScreen('settings');
-    menusUI.syncSettingsUI();
-  },
-  onOpenTitle: () => showScreen('title'),
-});
+    const muteBtn = document.getElementById('btn-title-mute');
+    if (muteBtn) muteBtn.textContent = s.sound ? 'Sound: On' : 'Sound: Off';
 
-// Tactical Game State
-const gameCanvas = document.getElementById('game-canvas');
-const renderer = createRenderer(gameCanvas);
-let activeWorld = null;
-let activeLaunchOpts = null;
-let availableTowers = [];
+    if (this.session) {
+      this.session.applySettings(s);
+    }
+  }
 
-const uiState = {
-  pendingBuild: null,
-  hoverTile: null,
-  selectedTower: null,
-  canPlaceAt: (tx, ty) => activeWorld?.canPlaceTower(tx, ty) ?? false,
-};
+  persistSave() {
+    writeSave(this.save);
+  }
 
-const loop = createGameLoop({
-  step: (dt) => {
-    if (!activeWorld) return;
-    activeWorld.step(dt);
-    updateHud(activeWorld);
-  },
-  render: () => {
-    if (!activeWorld) return;
-    renderer.render(activeWorld, uiState);
-  },
-});
+  _initViews() {
+    this.settingsModal = new SettingsModal(() => this.save, {
+      onUpdateSetting: (key, val) => {
+        this.save.settings[key] = val;
+        this.persistSave();
+        this._applySettingsToDom();
+      },
+      onReplaceSave: (nextSave) => {
+        this.save = nextSave;
+        this.persistSave();
+        this._applySettingsToDom();
+        this._updateTitleSummary();
+        if (this.currentScreen === 'orbit') this.orbitView.show();
+        if (this.currentScreen === 'planet') this.planetView.show(this.activePlanetId);
+        if (this.currentScreen === 'tech') this.techView.render();
+      },
+    });
 
-function refreshPalette() {
-  if (!activeWorld) return;
-  renderBuildPalette({
-    container: document.getElementById('build-palette'),
-    towers: availableTowers,
-    credits: activeWorld.credits,
-    selectedTowerId: uiState.pendingBuild?.id || null,
-    onSelect: (def) => {
-      uiState.selectedTower = null;
-      renderInfoPanel({ world: activeWorld, tower: null });
-      uiState.pendingBuild = uiState.pendingBuild?.id === def.id ? null : def;
-      document.getElementById('placement-bar').classList.toggle('hidden', !uiState.pendingBuild);
-      document.getElementById('placement-label').textContent = uiState.pendingBuild ? def.name : '';
-      refreshPalette();
-    },
-  });
-}
+    this.orbitView = new OrbitView(this.registry, () => this.save, {
+      onUiClick: () => { this.audio.unlock(); this.audio.play('ui:click'); },
+      onEnterPlanet: (planetId) => {
+        this.audio.unlock();
+        this.audio.play('ui:click');
+        this.activePlanetId = planetId;
+        this.showScreen('planet');
+      },
+    });
 
-function selectPlacedTower(tower) {
-  uiState.pendingBuild = null;
-  document.getElementById('placement-bar').classList.add('hidden');
-  uiState.selectedTower = tower;
-  refreshPalette();
+    this.planetView = new PlanetMapView(this.registry, () => this.save, {
+      onUiClick: () => { this.audio.unlock(); this.audio.play('ui:click'); },
+      onDifficultyChange: (diff) => {
+        this.save.settings.difficulty = diff;
+        this.persistSave();
+      },
+      onLaunchSector: (launchCfg) => {
+        this.audio.unlock();
+        this.audio.play('ui:click');
+        this.startSector(launchCfg);
+      },
+    });
 
-  renderInfoPanel({
-    world: activeWorld,
-    tower,
-    onUpgrade: (t, branchIdx) => {
-      if (activeWorld.upgradeTower(t, branchIdx)) {
-        audio.playBuild();
-        refreshPalette();
-        selectPlacedTower(t);
-      }
-    },
-    onSell: (t) => {
-      if (activeWorld.sellTower(t)) {
-        selectPlacedTower(null);
-        refreshPalette();
-      }
-    },
-    onChangeTargeting: (t, mode) => {
-      t.targeting = mode;
-      selectPlacedTower(t);
-    },
-    onClose: () => selectPlacedTower(null),
-  });
-}
+    this.techView = new TechTreeView(this.registry, () => this.save, {
+      onPurchaseTech: (node) => {
+        if (this.save.unlockedTech.includes(node.id)) return false;
+        if (this.save.researchData < node.cost) return false;
+        const prereqsMet = (node.requires || []).every((r) => this.save.unlockedTech.includes(r));
+        if (!prereqsMet) return false;
+        this.save.researchData -= node.cost;
+        this.save.unlockedTech.push(node.id);
+        this.persistSave();
+        this.audio.unlock();
+        this.audio.play('tower:upgraded');
+        return true;
+      },
+    });
+  }
 
-function startSector(sector, opts) {
-  activeLaunchOpts = opts;
-  const planet = registry.planets.get(sector.planet);
-  const events = createEventBus();
-
-  events.on('tower:fired', ({ tower }) => audio.playShoot(tower.stats.damageType));
-  events.on('wave:started', () => audio.playWave());
-  events.on('economy:income', () => refreshPalette());
-  events.on('enemy:died', () => refreshPalette());
-
-  events.on('sector:won', ({ stars }) => {
-    loop.setPaused(true);
-    audio.playVictory();
-    const prev = save.sectors[sector.id] || { stars: 0, bestScore: 0 };
-    const reward = prev.stars === 0 ? (sector.researchReward || 15) : Math.floor((sector.researchReward || 15) * 0.25);
-    const modBonus = opts.modifier === 'lean-colony' ? 1.2 : 1.0;
-    const totalRd = Math.round(reward * modBonus);
-
-    save.researchData += totalRd;
-    save.sectors[sector.id] = {
-      stars: Math.max(prev.stars, stars),
-      bestScore: Math.max(prev.bestScore, activeWorld.score),
+  _bindGlobalControls() {
+    // Unlock Web Audio on first gesture anywhere
+    const unlockOnce = () => {
+      this.audio.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
     };
-    saveAndRefresh();
+    window.addEventListener('pointerdown', unlockOnce);
+    window.addEventListener('keydown', unlockOnce);
 
-    openSectorModal({
-      title: 'Sector Secured',
-      body: `${sector.name} outpost perimeter stabilised.`,
-      stars,
-      rd: totalRd,
-      canResume: false,
+    // Title buttons
+    document.getElementById('btn-play').addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.play('ui:click');
+      this.showScreen('orbit');
     });
-  });
-
-  events.on('sector:lost', () => {
-    loop.setPaused(true);
-    audio.playDefeat();
-    openSectorModal({
-      title: 'Outpost Lost',
-      body: 'Critical outpost integrity fell to zero.',
-      stars: 0,
-      rd: 0,
-      canResume: false,
+    document.getElementById('btn-title-tech').addEventListener('click', () => {
+      this.prevScreenForTech = 'title';
+      this.showScreen('tech');
     });
-  });
+    document.getElementById('btn-title-settings').addEventListener('click', () => this.settingsModal.open());
+    document.getElementById('btn-title-mute').addEventListener('click', () => {
+      this.save.settings.sound = !this.save.settings.sound;
+      this.persistSave();
+      this._applySettingsToDom();
+      this.audio.unlock();
+      this.audio.play('ui:click');
+    });
 
-  activeWorld = createWorld({
-    sector,
-    planet,
-    registry,
-    events,
-    options: {
-      ...opts,
-      waitBetweenWaves: save.settings.waitBetweenWaves,
-    },
-  });
+    // Orbit topbar
+    document.getElementById('btn-orbit-title').addEventListener('click', () => this.showScreen('title'));
+    document.getElementById('btn-orbit-tech').addEventListener('click', () => {
+      this.prevScreenForTech = 'orbit';
+      this.showScreen('tech');
+    });
+    document.getElementById('btn-orbit-settings').addEventListener('click', () => this.settingsModal.open());
 
-  availableTowers = sector.towers
-    .map((id) => registry.towers.get(id))
-    .filter((t) => t && (!t.unlock || t.unlock === 'start' || save.unlockedTech.includes(t.unlock)));
+    // Planet topbar
+    document.getElementById('btn-planet-orbit').addEventListener('click', () => this.showScreen('orbit'));
+    document.getElementById('btn-planet-tech').addEventListener('click', () => {
+      this.prevScreenForTech = 'planet';
+      this.showScreen('tech');
+    });
+    document.getElementById('btn-planet-settings').addEventListener('click', () => this.settingsModal.open());
 
-  uiState.pendingBuild = null;
-  uiState.hoverTile = null;
-  uiState.selectedTower = null;
-  document.getElementById('sector-modal').classList.add('hidden');
-  document.getElementById('placement-bar').classList.add('hidden');
-  renderInfoPanel({ world: activeWorld, tower: null });
+    // Tech topbar
+    document.getElementById('btn-tech-back').addEventListener('click', () => this.showScreen(this.prevScreenForTech));
 
-  renderer.resetCamera();
-  renderer.bakeTerrain(activeWorld);
-  showScreen('game');
-  updateHud(activeWorld);
-  refreshPalette();
-
-  loop.setSpeed(1);
-  document.getElementById('btn-speed').textContent = '1×';
-  loop.setPaused(false);
-  loop.start();
-}
-
-function openSectorModal({ title, body, stars, rd, canResume }) {
-  const modal = document.getElementById('sector-modal');
-  modal.classList.remove('hidden');
-  document.getElementById('modal-title').textContent = title;
-  document.getElementById('modal-body').textContent = body;
-
-  const starEl = document.getElementById('modal-stars');
-  const rewardEl = document.getElementById('modal-rewards');
-  if (stars > 0) {
-    starEl.classList.remove('hidden');
-    starEl.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-    rewardEl.classList.remove('hidden');
-    document.getElementById('modal-rd').textContent = `+${rd} RD`;
-  } else {
-    starEl.classList.add('hidden');
-    rewardEl.classList.add('hidden');
+    // Auto-pause when tab loses visibility or portrait phone triggers rotate prompt
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.session && !this.session.paused && this.session.world.status === 'playing') {
+        this.session.setPaused(true, true);
+      }
+    });
+    window.addEventListener('resize', () => {
+      const portraitPhone = window.innerWidth <= 560 && window.innerHeight > window.innerWidth;
+      if (portraitPhone && this.session && !this.session.paused && this.session.world.status === 'playing') {
+        this.session.setPaused(true, true);
+      }
+    });
   }
-  document.getElementById('btn-modal-resume').classList.toggle('hidden', !canResume);
+
+  _updateTitleSummary() {
+    const el = document.getElementById('title-progress-summary');
+    const sectors = this.registry.sectorsByPlanet('keplers-rest');
+    const secured = sectors.filter((s) => (this.save.sectors[s.id]?.stars || 0) >= 1).length;
+    const stars = sectors.reduce((sum, s) => sum + (this.save.sectors[s.id]?.stars || 0), 0);
+    if (secured > 0 || this.save.researchData > 0) {
+      el.textContent = `Campaign: ${secured}/${sectors.length} sectors · ${stars} ★ · ${this.save.researchData} RD`;
+    } else {
+      el.textContent = 'New Colony Deployment Ready';
+    }
+  }
+
+  showScreen(name) {
+    if (this.currentScreen === 'orbit') this.orbitView.hide();
+    if (this.currentScreen === 'planet') this.planetView.hide();
+    if (this.currentScreen === 'game' && name !== 'game' && this.session) {
+      this.session.destroy();
+      this.session = null;
+    }
+
+    const ids = ['title', 'orbit', 'planet', 'tech', 'game'];
+    for (const id of ids) {
+      document.getElementById(`screen-${id}`).classList.toggle('hidden', id !== name);
+    }
+    document.body.classList.toggle('in-gameplay', name === 'game');
+    this.currentScreen = name;
+
+    if (name === 'title') {
+      this._updateTitleSummary();
+      this._drawTitleBackground();
+    } else if (name === 'orbit') {
+      this.orbitView.show();
+    } else if (name === 'planet') {
+      this.planetView.show(this.activePlanetId);
+    } else if (name === 'tech') {
+      this.techView.show();
+    }
+  }
+
+  _drawTitleBackground() {
+    const c = document.getElementById('title-bg-canvas');
+    const rect = c.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    c.width = Math.max(1, Math.floor(rect.width * dpr));
+    c.height = Math.max(1, Math.floor(rect.height * dpr));
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = rect.width;
+    const h = rect.height;
+
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.35, 30, w * 0.5, h * 0.5, Math.max(w, h) * 0.7);
+    grad.addColorStop(0, '#132a23');
+    grad.addColorStop(0.55, '#0b1720');
+    grad.addColorStop(1, '#060c11');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle orbital rings
+    ctx.strokeStyle = 'rgba(155, 229, 100, 0.1)';
+    ctx.lineWidth = 1.2;
+    for (let i = 1; i <= 4; i++) {
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, Math.min(w, h) * 0.18 * i, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  startSector(launchCfg) {
+    if (this.session) {
+      this.session.destroy();
+      this.session = null;
+    }
+    this.showScreen('game');
+    this.session = new GameSession(this, launchCfg);
+    this.session.start();
+  }
 }
 
-createInputHandler(gameCanvas, {
-  getViewTransform: () => renderer.getViewTransform(),
-  onFirstGesture: () => audio.unlock(),
-  onHover: (pos, isTouch) => {
-    if (!uiState.pendingBuild) return;
-    // Offset one tile above finger on touch so the finger never obscures placement
-    uiState.hoverTile = { tx: pos.tx, ty: isTouch ? Math.max(0, pos.ty - 1) : pos.ty };
-  },
-  onTap: (pos, isTouch) => {
-    if (!activeWorld) return;
-    if (uiState.pendingBuild) {
-      const targetTy = isTouch ? Math.max(0, pos.ty - 1) : pos.ty;
-      uiState.hoverTile = { tx: pos.tx, ty: targetTy };
-      if (!isTouch && activeWorld.canPlaceTower(pos.tx, targetTy)) {
-        const built = activeWorld.buildTower(uiState.pendingBuild.id, pos.tx, targetTy);
-        if (built) {
-          audio.playBuild();
-          uiState.pendingBuild = null;
-          document.getElementById('placement-bar').classList.add('hidden');
-          refreshPalette();
+class GameSession {
+  constructor(app, { sectorId, difficulty, modifiers }) {
+    this.app = app;
+    this.launchCfg = { sectorId, difficulty, modifiers };
+    this.sector = app.registry.sectors.get(sectorId);
+    this.planet = app.registry.planets.get(this.sector.planet);
+    this.paused = false;
+    this._unsubs = [];
+
+    this.world = new World({
+      sector: this.sector,
+      planet: this.planet,
+      registry: app.registry,
+      difficulty,
+      modifiers,
+      unlockedTech: app.save.unlockedTech,
+      waitBetweenWaves: app.save.settings.waitBetweenWaves,
+    });
+
+    this.canvas = document.getElementById('game-canvas');
+    this.renderer = new Renderer(this.canvas);
+    this.renderer.debug = DEBUG_MODE;
+    this.renderer.setPreferences({
+      colorblind: app.save.settings.colorblind,
+      reducedMotion: app.save.settings.reducedMotion,
+    });
+
+    this.uiState = {
+      placingTower: null,
+      ghostTile: null,
+      selectedTower: null,
+      selectedEnemy: null,
+      targetingAbility: null,
+      abilityCursor: null,
+      keyboardCursor: null,
+    };
+
+    this.modalPause = document.getElementById('modal-pause');
+    this.modalEnd = document.getElementById('modal-end');
+
+    this.hud = new HudController(this.world, {
+      onCallWave: () => this._callWave(),
+      onCycleSpeed: () => this._cycleSpeed(),
+      onToggleMute: () => this._toggleMute(),
+      onTogglePause: () => this.setPaused(!this.paused, true),
+      onSelectAbility: (ab) => this._selectAbility(ab),
+      onDebugAction: (act, btn) => this._handleDebugAction(act, btn),
+    });
+    this.hud.setDebugVisible(DEBUG_MODE);
+    this.hud.syncMute(app.audio.muted);
+
+    this.buildPanel = new BuildPanel(this.world, {
+      onSelectTowerDef: (def, pointerEvent) => this._beginPlacingTower(def, pointerEvent),
+      onConfirmPlacement: () => this._confirmPlacement(),
+      onCancelPlacement: () => this._cancelPlacement(),
+    });
+
+    this.infoPanel = new InfoPanel(this.world, {
+      onClearSelection: () => {
+        this.uiState.selectedTower = null;
+        this.uiState.selectedEnemy = null;
+      },
+      onUiClick: () => app.audio.play('ui:click'),
+      onUpgrade: (tower, branchIdx) => {
+        if (this.world.upgradeTower(tower, branchIdx)) {
+          app.audio.play('tower:upgraded');
         }
+      },
+      onSell: (tower) => {
+        if (this.world.sellTower(tower) > 0) {
+          app.audio.play('tower:sold');
+          this.uiState.selectedTower = null;
+          this.infoPanel.hide();
+        }
+      },
+    });
+
+    this.input = new InputController(this.canvas, this.renderer, {
+      onFirstGesture: () => app.audio.unlock(),
+      isPlacing: () => Boolean(this.uiState.placingTower || this.uiState.targetingAbility),
+      onPointerHover: (wx, wy) => this._handlePointerHover(wx, wy),
+      onTap: (wx, wy, pointerType, wasDrag) => this._handleTap(wx, wy, pointerType, wasDrag),
+      onLongPress: (wx, wy) => this._inspectAt(wx, wy),
+      onPan: (dx, dy) => this.renderer.panBy(dx, dy, this.world),
+      onZoom: (factor) => this.renderer.zoomBy(factor, this.world),
+      onCancel: () => this._cancelPlacement(),
+      onSelectPaletteIndex: (idx) => {
+        const def = this.buildPanel.getDefByIndex(idx);
+        if (def) this._beginPlacingTower(def);
+      },
+      onCallWave: () => this._callWave(),
+      onTogglePause: () => this.setPaused(!this.paused, true),
+      onEscape: () => {
+        if (this.uiState.placingTower || this.uiState.targetingAbility) {
+          this._cancelPlacement();
+        } else if (this.uiState.selectedTower || this.uiState.selectedEnemy) {
+          this.uiState.selectedTower = null;
+          this.uiState.selectedEnemy = null;
+          this.infoPanel.hide();
+        } else {
+          this.setPaused(!this.paused, true);
+        }
+      },
+      onCycleSpeed: () => this._cycleSpeed(),
+      onUpgradeSelected: () => {
+        if (this.uiState.selectedTower && this.uiState.selectedTower.tier === 1) {
+          if (this.world.upgradeTower(this.uiState.selectedTower, 0)) {
+            app.audio.play('tower:upgraded');
+          }
+        }
+      },
+      onSellSelected: () => {
+        if (this.uiState.selectedTower && this.world.sellTower(this.uiState.selectedTower) > 0) {
+          app.audio.play('tower:sold');
+          this.uiState.selectedTower = null;
+          this.infoPanel.hide();
+        }
+      },
+      onToggleMute: () => this._toggleMute(),
+      onMoveCursor: (dx, dy) => this._moveKeyboardCursor(dx, dy),
+      onCursorConfirm: () => this._confirmKeyboardCursor(),
+    });
+
+    this.loop = new GameLoop({
+      step: (dt) => this.world.step(dt),
+      render: (alpha, frameMs) => {
+        this.renderer.render(this.world, this.uiState, alpha, frameMs);
+        this.hud.updateDynamic(this.uiState.targetingAbility?.id || null, DEBUG_MODE, frameMs);
+        this.infoPanel.refreshLive();
+      },
+    });
+
+    this._wireAudioAndEvents();
+    this._wireModals();
+    this._onResize = () => this.renderer.resize(this.world);
+  }
+
+  start() {
+    this.renderer.resize(this.world);
+    window.addEventListener('resize', this._onResize);
+    this.input.attach();
+    this.loop.start();
+  }
+
+  applySettings(settings) {
+    this.world.waves.waitBetweenWaves = Boolean(settings.waitBetweenWaves);
+    this.renderer.setPreferences({
+      colorblind: settings.colorblind,
+      reducedMotion: settings.reducedMotion,
+    });
+    this.hud.syncMute(!settings.sound);
+  }
+
+  _wireAudioAndEvents() {
+    const bus = this.world.bus;
+    const audio = this.app.audio;
+    this._unsubs.push(
+      bus.on('tower:fired', ({ damageType }) => audio.play(`shoot:${damageType}`)),
+      bus.on('enemy:died', () => audio.play('enemy:died')),
+      bus.on('tower:built', () => audio.play('tower:built')),
+      bus.on('wave:start', () => audio.play('wave:start')),
+      bus.on('wave:cleared', () => audio.play('wave:cleared')),
+      bus.on('ability:used', () => {
+        audio.play('ability:used');
+        this.renderer.triggerShake(6, 0.25);
+      }),
+      bus.on('outpost:damaged', () => {
+        audio.play('outpost:damaged');
+        this.renderer.triggerShake(7, 0.22);
+      }),
+      bus.on('sector:won', (res) => this._onVictory(res)),
+      bus.on('sector:lost', (res) => this._onDefeat(res))
+    );
+  }
+
+  _wireModals() {
+    this._onResume = () => this.setPaused(false, false);
+    this._onRestart = () => this.app.startSector(this.launchCfg);
+    this._onPauseSettings = () => this.app.settingsModal.open();
+    this._onQuit = () => this.app.showScreen('planet');
+    this._onEndNext = () => {
+      const sectors = this.app.registry.sectorsByPlanet(this.planet.id);
+      const idx = sectors.findIndex((s) => s.id === this.sector.id);
+      const next = sectors[idx + 1];
+      if (next && isSectorUnlocked(next, this.app.save)) {
+        this.app.startSector({ sectorId: next.id, difficulty: this.launchCfg.difficulty, modifiers: [] });
+      } else {
+        this.app.showScreen('planet');
+      }
+    };
+
+    document.getElementById('btn-resume').addEventListener('click', this._onResume);
+    document.getElementById('btn-restart').addEventListener('click', this._onRestart);
+    document.getElementById('btn-pause-settings').addEventListener('click', this._onPauseSettings);
+    document.getElementById('btn-quit-sector').addEventListener('click', this._onQuit);
+    document.getElementById('btn-end-next').addEventListener('click', this._onEndNext);
+    document.getElementById('btn-end-retry').addEventListener('click', this._onRestart);
+    document.getElementById('btn-end-map').addEventListener('click', this._onQuit);
+  }
+
+  setPaused(paused, showModal = true) {
+    this.paused = paused;
+    this.loop.setPaused(paused);
+    document.getElementById('pause-sector-label').textContent = `${this.planet.name} — ${this.sector.name}`;
+    this.modalPause.classList.toggle('hidden', !(paused && showModal));
+  }
+
+  _callWave() {
+    if (this.paused || this.world.status !== 'playing') return;
+    this.world.waves.callNextWave(this.world);
+  }
+
+  _cycleSpeed() {
+    const spd = this.loop.cycleSpeed();
+    this.hud.syncSpeed(spd);
+    this.app.audio.play('ui:click');
+  }
+
+  _toggleMute() {
+    this.app.save.settings.sound = !this.app.save.settings.sound;
+    this.app.persistSave();
+    this.app._applySettingsToDom();
+  }
+
+  _selectAbility(ab) {
+    if (!this.world.abilities.isReady(ab.id)) return;
+    this._cancelPlacement();
+    if (ab.targeting === 'instant') {
+      this.world.abilities.activate(ab.id, null, this.world._api);
+      this.hud.showToast(`${ab.name} deployed!`);
+    } else {
+      this.uiState.targetingAbility = ab;
+      this.hud.showToast(`Tap target area for ${ab.name}`);
+    }
+  }
+
+  _beginPlacingTower(def) {
+    this.uiState.targetingAbility = null;
+    this.uiState.selectedTower = null;
+    this.uiState.selectedEnemy = null;
+    this.infoPanel.hide();
+
+    if (this.uiState.placingTower?.id === def.id) {
+      this._cancelPlacement();
+      return;
+    }
+    this.uiState.placingTower = def;
+    this.uiState.ghostTile = null;
+    this.buildPanel.syncSelection(def.id);
+    this.buildPanel.syncPlacementBar(def, null, false);
+    this.app.audio.play('ui:click');
+  }
+
+  _cancelPlacement() {
+    this.uiState.placingTower = null;
+    this.uiState.ghostTile = null;
+    this.uiState.targetingAbility = null;
+    this.uiState.abilityCursor = null;
+    this.buildPanel.syncSelection(null);
+    this.buildPanel.syncPlacementBar(null, null, false);
+  }
+
+  _snapToNearestValidTile(def, wx, wy) {
+    const gx = Math.floor(wx);
+    const gy = Math.floor(wy);
+    if (this.world.canPlaceTower(def, gx, gy)) {
+      return { x: gx, y: gy, valid: true };
+    }
+    // Touch forgiveness: snap to nearest valid tile within 0.5-tile tolerance
+    let best = null;
+    let bestDist = 0.85;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = gx + dx;
+        const ty = gy + dy;
+        if (!this.world.canPlaceTower(def, tx, ty)) continue;
+        const d = Math.hypot(wx - (tx + 0.5), wy - (ty + 0.5));
+        if (d < bestDist) {
+          bestDist = d;
+          best = { x: tx, y: ty, valid: true };
+        }
+      }
+    }
+    return best || { x: Math.max(0, Math.min(this.world.cols - 1, gx)), y: Math.max(0, Math.min(this.world.rows - 1, gy)), valid: false };
+  }
+
+  _handlePointerHover(wx, wy) {
+    if (this.uiState.targetingAbility) {
+      this.uiState.abilityCursor = { x: wx, y: wy };
+      return;
+    }
+    if (this.uiState.placingTower) {
+      const snapped = this._snapToNearestValidTile(this.uiState.placingTower, wx, wy);
+      this.uiState.ghostTile = { x: snapped.x, y: snapped.y };
+      this.buildPanel.syncPlacementBar(this.uiState.placingTower, this.uiState.ghostTile, snapped.valid);
+    }
+  }
+
+  _handleTap(wx, wy, pointerType) {
+    if (this.paused || this.world.status !== 'playing') return;
+
+    // 1. Orbital ability targeting
+    if (this.uiState.targetingAbility) {
+      const ab = this.uiState.targetingAbility;
+      this.world.abilities.activate(ab.id, { x: wx, y: wy }, this.world._api);
+      this.uiState.targetingAbility = null;
+      this.uiState.abilityCursor = null;
+      return;
+    }
+
+    // 2. Tower placement
+    if (this.uiState.placingTower) {
+      const snapped = this._snapToNearestValidTile(this.uiState.placingTower, wx, wy);
+      this.uiState.ghostTile = { x: snapped.x, y: snapped.y };
+      this.buildPanel.syncPlacementBar(this.uiState.placingTower, this.uiState.ghostTile, snapped.valid);
+      // On desktop mouse, clicking a valid tile places immediately; on touch, Confirm button commits
+      if (pointerType !== 'touch' && snapped.valid) {
+        this._confirmPlacement();
       }
       return;
     }
 
-    const hitTower = activeWorld.towers.find((t) => t.tx === pos.tx && t.ty === pos.ty);
-    selectPlacedTower(hitTower || null);
-  },
-  onPanZoom: (delta) => renderer.panZoom(delta),
-});
-
-document.getElementById('btn-confirm-build').onclick = () => {
-  if (!activeWorld || !uiState.pendingBuild || !uiState.hoverTile) return;
-  const { tx, ty } = uiState.hoverTile;
-  const built = activeWorld.buildTower(uiState.pendingBuild.id, tx, ty);
-  if (built) {
-    audio.playBuild();
-    uiState.pendingBuild = null;
-    document.getElementById('placement-bar').classList.add('hidden');
-    refreshPalette();
+    // 3. Inspect tower or enemy
+    this._inspectAt(wx, wy);
   }
-};
 
-document.getElementById('btn-cancel-build').onclick = () => {
-  uiState.pendingBuild = null;
-  document.getElementById('placement-bar').classList.add('hidden');
-  refreshPalette();
-};
-
-document.getElementById('btn-call-wave').onclick = () => {
-  if (activeWorld?.callWave()) refreshPalette();
-};
-
-document.getElementById('btn-speed').onclick = (e) => {
-  const next = loop.getSpeed() === 1 ? 2 : loop.getSpeed() === 2 ? 3 : 1;
-  loop.setSpeed(next);
-  e.target.textContent = `${next}×`;
-};
-
-document.getElementById('btn-game-menu').onclick = () => {
-  loop.setPaused(true);
-  openSectorModal({
-    title: 'Simulation Paused',
-    body: 'Outpost systems on standby.',
-    stars: 0,
-    rd: 0,
-    canResume: true,
-  });
-};
-
-document.getElementById('btn-modal-resume').onclick = () => {
-  document.getElementById('sector-modal').classList.add('hidden');
-  loop.setPaused(false);
-};
-
-document.getElementById('btn-modal-retry').onclick = () => {
-  if (activeWorld) startSector(activeWorld.sector, activeLaunchOpts);
-};
-
-document.getElementById('btn-modal-abort').onclick = () => {
-  loop.stop();
-  const planetId = activeWorld?.sector.planet || save.selectedPlanet;
-  activeWorld = null;
-  showScreen('planet');
-  campaignUI.openPlanetMap(planetId);
-};
-
-// Title navigation
-document.getElementById('btn-continue').onclick = () => {
-  audio.unlock();
-  showScreen('orbit');
-  campaignUI.renderOrbit();
-};
-
-document.getElementById('btn-settings-title').onclick = () => {
-  showScreen('settings');
-  menusUI.syncSettingsUI();
-};
-
-// Auto-pause when tab loses visibility
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && currentScreen === 'game' && activeWorld?.status === 'playing') {
-    loop.setPaused(true);
-    openSectorModal({
-      title: 'Paused',
-      body: 'Auto-paused while inactive.',
-      stars: 0,
-      rd: 0,
-      canResume: true,
-    });
-  }
-});
-
-// Keyboard shortcuts
-window.addEventListener('keydown', (e) => {
-  if (currentScreen !== 'game' || !activeWorld) return;
-  if (e.code === 'Space') {
-    e.preventDefault();
-    activeWorld.callWave();
-  } else if (e.key === 'f' || e.key === 'F') {
-    document.getElementById('btn-speed').click();
-  } else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
-    document.getElementById('btn-game-menu').click();
-  } else if ((e.key === 'u' || e.key === 'U') && uiState.selectedTower) {
-    if (activeWorld.upgradeTower(uiState.selectedTower, 0)) selectPlacedTower(uiState.selectedTower);
-  } else if ((e.key === 's' || e.key === 'S') && uiState.selectedTower) {
-    if (activeWorld.sellTower(uiState.selectedTower)) selectPlacedTower(null);
-  } else if (e.key >= '1' && e.key <= '9') {
-    const def = availableTowers[Number(e.key) - 1];
-    if (def) {
-      uiState.pendingBuild = def;
-      refreshPalette();
+  _confirmPlacement() {
+    const def = this.uiState.placingTower;
+    const tile = this.uiState.ghostTile;
+    if (!def || !tile) return;
+    const built = this.world.placeTower(def.id, tile.x, tile.y);
+    if (built) {
+      this._cancelPlacement();
+      this.uiState.selectedTower = built;
+      this.infoPanel.showTower(built);
     }
   }
-});
 
-// Optional ?debug query parameter
-if (new URLSearchParams(window.location.search).has('debug')) {
-  document.getElementById('btn-debug-toggle').classList.remove('hidden');
-  document.getElementById('btn-debug-toggle').onclick = () => {
-    document.getElementById('debug-panel').classList.toggle('hidden');
-  };
-  document.getElementById('dbg-credits').onclick = () => {
-    if (activeWorld) {
-      activeWorld.credits += 500;
-      refreshPalette();
+  _inspectAt(wx, wy) {
+    const gx = Math.floor(wx);
+    const gy = Math.floor(wy);
+    const tower = this.world.occupiedTiles.get(`${gx},${gy}`);
+    if (tower) {
+      this.uiState.selectedTower = tower;
+      this.uiState.selectedEnemy = null;
+      this.infoPanel.showTower(tower);
+      this.app.audio.play('ui:click');
+      return;
     }
-  };
-  document.getElementById('dbg-skip').onclick = () => {
-    if (activeWorld) {
-      activeWorld.enemies.forEach((e) => (e.alive = false));
-      activeWorld.waves.active = false;
-      activeWorld.waves.index++;
+
+    // Find closest enemy within 0.75 tiles
+    let closest = null;
+    let bestD = 0.75;
+    for (const e of this.world.enemies) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.x - wx, e.y - wy);
+      if (d < bestD) {
+        bestD = d;
+        closest = e;
+      }
     }
-  };
-  document.getElementById('dbg-god').onclick = (e) => {
-    if (activeWorld) {
-      activeWorld.invincible = !activeWorld.invincible;
-      e.target.textContent = `Invincible: ${activeWorld.invincible ? 'ON' : 'OFF'}`;
+    if (closest) {
+      this.uiState.selectedEnemy = closest;
+      this.uiState.selectedTower = null;
+      this.infoPanel.showEnemy(closest);
+      this.app.audio.play('ui:click');
+      return;
     }
-  };
+
+    this.uiState.selectedTower = null;
+    this.uiState.selectedEnemy = null;
+    this.infoPanel.hide();
+  }
+
+  _moveKeyboardCursor(dx, dy) {
+    if (!this.uiState.keyboardCursor) {
+      this.uiState.keyboardCursor = { x: Math.floor(this.world.cols / 2), y: Math.floor(this.world.rows / 2) };
+    } else {
+      this.uiState.keyboardCursor.x = Math.max(0, Math.min(this.world.cols - 1, this.uiState.keyboardCursor.x + dx));
+      this.uiState.keyboardCursor.y = Math.max(0, Math.min(this.world.rows - 1, this.uiState.keyboardCursor.y + dy));
+    }
+    if (this.uiState.placingTower) {
+      const c = this.uiState.keyboardCursor;
+      const valid = this.world.canPlaceTower(this.uiState.placingTower, c.x, c.y);
+      this.uiState.ghostTile = { x: c.x, y: c.y };
+      this.buildPanel.syncPlacementBar(this.uiState.placingTower, this.uiState.ghostTile, valid);
+    }
+  }
+
+  _confirmKeyboardCursor() {
+    const c = this.uiState.keyboardCursor;
+    if (!c) return;
+    if (this.uiState.placingTower) {
+      this.uiState.ghostTile = { x: c.x, y: c.y };
+      this._confirmPlacement();
+    } else {
+      this._inspectAt(c.x + 0.5, c.y + 0.5);
+    }
+  }
+
+  _handleDebugAction(act, btn) {
+    if (act === 'credits') {
+      this.world.economy.addCredits(500);
+      this.world.emit('credits:changed', { credits: this.world.economy.credits, delta: 500 });
+    } else if (act === 'skip') {
+      for (const e of this.world.enemies) e.alive = false;
+      this.world.enemies.length = 0;
+      this.world.waves.activeGroups = [];
+      if (this.world.waves.canCallEarly()) {
+        this.world.waves.callNextWave(this.world);
+      }
+    } else if (act === 'spawn') {
+      const firstPath = this.sector.paths[0].id;
+      this.world.spawnEnemy(this.planet.enemies[0] || 'skitterling', firstPath, 0, 1);
+    } else if (act === 'god') {
+      this.world.godMode = !this.world.godMode;
+      btn.textContent = `God: ${this.world.godMode ? 'On' : 'Off'}`;
+    }
+  }
+
+  _onVictory(res) {
+    this.loop.setPaused(true);
+    this.app.audio.play('victory');
+
+    // Persist best stars, score, and Research Data
+    const save = this.app.save;
+    const prev = save.sectors[this.sector.id] || { stars: 0, bestScore: 0 };
+    const isFirstClear = prev.stars === 0;
+    const rdAward = isFirstClear ? res.rdEarned : Math.max(5, Math.round(res.rdEarned * 0.35));
+
+    save.researchData += rdAward;
+    save.sectors[this.sector.id] = {
+      stars: Math.max(prev.stars, res.stars),
+      bestScore: Math.max(prev.bestScore, res.score),
+      bestDifficulty: res.difficulty,
+    };
+    this.app.persistSave();
+
+    document.getElementById('end-title').textContent = 'Sector Secured!';
+    document.getElementById('end-stars').textContent = '★'.repeat(res.stars) + '☆'.repeat(3 - res.stars);
+    document.getElementById('end-subtitle').textContent = `${this.sector.name} holds against the native threat.`;
+    document.getElementById('end-stats').innerHTML = `
+      <div class="info-stat"><span>Integrity</span><strong>${res.integrityRemaining}/${res.integrityMax}</strong></div>
+      <div class="info-stat"><span>Score</span><strong>${res.score}</strong></div>
+      <div class="info-stat"><span>Research Data</span><strong>+${rdAward} RD</strong></div>
+      <div class="info-stat"><span>Difficulty</span><strong>${res.difficulty}</strong></div>
+    `;
+
+    const sectors = this.app.registry.sectorsByPlanet(this.planet.id);
+    const idx = sectors.findIndex((s) => s.id === this.sector.id);
+    const hasNext = Boolean(sectors[idx + 1] && isSectorUnlocked(sectors[idx + 1], save));
+    document.getElementById('btn-end-next').classList.toggle('hidden', !hasNext);
+    this.modalEnd.classList.remove('hidden');
+  }
+
+  _onDefeat(res) {
+    this.loop.setPaused(true);
+    this.app.audio.play('defeat');
+    document.getElementById('end-title').textContent = 'Outpost Overrun';
+    document.getElementById('end-stars').textContent = '☆☆☆';
+    document.getElementById('end-subtitle').textContent = `Perimeter breached on Wave ${res.wave}. Adjust tower mix or invest Research Data.`;
+    document.getElementById('end-stats').innerHTML = `
+      <div class="info-stat"><span>Reached Wave</span><strong>${res.wave}/${this.world.waves.totalWaves}</strong></div>
+      <div class="info-stat"><span>Kills</span><strong>${this.world.enemiesKilled}</strong></div>
+    `;
+    document.getElementById('btn-end-next').classList.add('hidden');
+    this.modalEnd.classList.remove('hidden');
+  }
+
+  destroy() {
+    this.loop.stop();
+    this.input.destroy();
+    this.hud.destroy();
+    this.buildPanel.destroy();
+    this.infoPanel.destroy();
+    window.removeEventListener('resize', this._onResize);
+    for (const unsub of this._unsubs) unsub();
+    this._unsubs.length = 0;
+
+    document.getElementById('btn-resume').removeEventListener('click', this._onResume);
+    document.getElementById('btn-restart').removeEventListener('click', this._onRestart);
+    document.getElementById('btn-pause-settings').removeEventListener('click', this._onPauseSettings);
+    document.getElementById('btn-quit-sector').removeEventListener('click', this._onQuit);
+    document.getElementById('btn-end-next').removeEventListener('click', this._onEndNext);
+    document.getElementById('btn-end-retry').removeEventListener('click', this._onRestart);
+    document.getElementById('btn-end-map').removeEventListener('click', this._onQuit);
+
+    this.modalPause.classList.add('hidden');
+    this.modalEnd.classList.add('hidden');
+  }
 }
+
+const app = new FootholdApp();
+app.boot();

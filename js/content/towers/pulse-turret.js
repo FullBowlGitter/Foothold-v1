@@ -1,3 +1,4 @@
+// js/content/towers/pulse-turret.js
 export default {
   id: 'pulse-turret',
   name: 'Pulse Turret',
@@ -9,23 +10,62 @@ export default {
   stats: { range: 3.0, damage: 6, rate: 2.5, damageType: 'kinetic' },
   attack: { type: 'projectile', projectile: 'pulse-bolt', speed: 13 },
   upgrades: {
-    tier2: { cost: 50, stats: { damage: 9 } },
+    tier2: { name: 'Pulse Turret Mk II', cost: 50, stats: { damage: 9, range: 3.2 } },
     tier3: [
-      { name: 'Twin Pulse', cost: 120, stats: { rate: 4.2 } },
-      { name: 'Marksman', cost: 120, stats: { range: 4.4, damage: 20, rate: 1.3 } },
+      {
+        name: 'Twin Pulse',
+        description: 'Blistering 4.2 shots/sec fire rate.',
+        cost: 120,
+        stats: { rate: 4.2, damage: 10 },
+      },
+      {
+        name: 'Marksman',
+        description: 'Long range with 25% chance for 2x critical hits.',
+        cost: 120,
+        stats: { range: 4.4, damage: 18, rate: 1.25, critChance: 0.25 },
+      },
     ],
   },
-  unlock: 'tech-pulse',
-  draw(ctx, tower, time, ts) {
-    ctx.fillStyle = '#1e293b';
+  unlock: 'start',
+  hooks: {
+    onHit(tower, target, api, dmg) {
+      if (tower.stats.critChance && api.rng() < tower.stats.critChance) {
+        api.spawnBurst(target.x, target.y, '#ffffff', 5);
+        return dmg * 2;
+      }
+      return dmg;
+    },
+  },
+  draw(ctx, tower) {
+    // Octagonal armoured base
+    ctx.fillStyle = '#1b2c36';
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, ts * 0.34, 0, Math.PI * 2);
+    ctx.roundRect(-14, -14, 28, 28, 6);
     ctx.fill();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(-3, -ts * 0.36, 6, ts * 0.32);
+    // Rotating turret head
+    ctx.save();
+    ctx.rotate(tower.angle || 0);
+    ctx.fillStyle = '#e2e8f0';
+    if (tower.branchName === 'Twin Pulse') {
+      ctx.fillRect(2, -6, 15, 4);
+      ctx.fillRect(2, 2, 15, 4);
+    } else if (tower.branchName === 'Marksman') {
+      ctx.fillRect(2, -2.5, 20, 5);
+    } else {
+      ctx.fillRect(2, -3.5, 14, 7);
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fillStyle = tower.flash > 0 ? '#ffffff' : '#cbd5e1';
+    ctx.fill();
+    ctx.fillStyle = '#38d9f5';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   },
 };

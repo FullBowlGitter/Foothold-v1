@@ -1,328 +1,720 @@
-import { createRng } from './rng.js';
-import { buildPathLookup, samplePath, getBlockedPathTiles } from './pathing.js';
-import { applyDamage } from './combat.js';
-import { applyStatus, updateStatuses } from './status.js';
-import { createWaveState, updateWaves, callNextWave } from './waves.js';
+// js/game/world.js
+// Pure simulation container (ZERO DOM/Canvas dependencies).
+// Runs systems in fixed spec order (Section 11.5) and supports deterministic headless runs.
 
-const DIFFICULTY_TABLE = {
-  settler: { hp: 0.8, credits: 1.25 },
-  pioneer: { hp: 1.0, credits: 1.0 },
-  veteran: { hp: 1.3, credits: 0.9 },
+import { EventBus } from '../engine/events.js';
+import { RNG } from '../engine/rng.js';
+import { ObjectPool, SpatialHash, createEnemy, createOutpost, createTower, resetEntityIds } from './entities.js';
+import { buildRoutes, getRoute, sampleRoute } from './pathing.js';
+import { resolveDamage, selectTarget } from './combat.js';
+import { applyStatus, getSpeedMultiplier, tickStatuses } from './status.js';
+import { attackBehaviours, traitBehaviours } from './behaviours/index.js';
+import { WaveManager } from './waves.js';
+import { EconomyManager } from './economy.js';
+import { AbilityManager } from './abilities.js';
+import { HazardManager } from './hazards.js';
+
+export const DIFFICULTIES = {
+  settler: { label: 'Settler', hpMult: 0.8, creditsMult: 1.25, rdMult: 0.85 },
+  pioneer: { label: 'Pioneer', hpMult: 1.0, creditsMult: 1.0, rdMult: 1.0 },
+  veteran: { label: 'Veteran', hpMult: 1.3, creditsMult: 0.9, rdMult: 1.35 },
 };
 
-export function createWorld({ sector, planet, registry, events, options = {} }) {
-  const diff = DIFFICULTY_TABLE[options.difficulty || 'pioneer'] || DIFFICULTY_TABLE.pioneer;
-  const modifier = options.modifier || 'none';
-  const rows = sector.grid.length;
-  const cols = sector.grid[0].length;
-  const pathTiles = getBlockedPathTiles(sector);
-  const paths = buildPathLookup(sector);
-  const rng = createRng(options.seed || 42);
-
-  const outposts = sector.outposts.map((o) => ({
-    ...o,
-    maxIntegrity: o.integrity,
-  }));
-
-  const world = {
+export class World {
+  constructor({
     sector,
     planet,
     registry,
-    events,
-    rng,
-    rows,
-    cols,
-    grid: sector.grid,
-    pathTiles,
-    paths,
-    outposts,
-    towers: [],
-    enemies: [],
-    projectiles: [],
-    credits: Math.round(sector.startingCredits * diff.credits),
-    score: 0,
-    time: 0,
-    status: 'playing', // playing | won | lost
-    invincible: false,
-    modifier,
-    waitBetweenWaves: Boolean(options.waitBetweenWaves),
-    waves: createWaveState(sector, diff.hp),
+    difficulty = 'pioneer',
+    modifiers = [],
+    unlockedTech = [],
+    waitBetweenWaves = false,
+    seed = null,
+    bus = null,
+  }) {
+    resetEntityIds();
+    this.sector = sector;
+    this.planet = planet;
+    this.registry = registry;
+    this.bus = bus || new EventBus();
+    this.rng = new RNG(seed ?? `${sector.id}:${difficulty}`);
 
-    canPlaceTower(tx, ty) {
-      if (tx < 0 || ty < 0 || tx >= cols || ty >= rows) return false;
-      const tile = sector.grid[ty][tx];
-      if (tile !== '.' && tile !== '^' && tile !== '*') return false;
-      if (pathTiles.has(`${tx},${ty}`)) return false;
-      if (world.towers.some((t) => t.tx === tx && t.ty === ty)) return false;
-      return true;
-    },
+    this.difficultyKey = DIFFICULTIES[difficulty] ? difficulty : 'pioneer';
+    this.difficulty = DIFFICULTIES[this.difficultyKey];
+    this.modifiers = modifiers.map((id) => registry.modifiers.get(id)).filter(Boolean);
+    this.unlockedTech = new Set(unlockedTech);
 
-    buildTower(towerId, tx, ty) {
-      const def = registry.towers.get(towerId);
-      if (!def || !world.canPlaceTower(tx, ty) || world.credits < def.cost) return null;
-      world.credits -= def.cost;
-      const tile = sector.grid[ty][tx];
-      const rangeMult = tile === '^' ? 1.15 : 1.0;
-      const incomeMult = tile === '*' ? 2.0 : 1.0;
-      const tower = {
-        id: `${towerId}-${world.towers.length + 1}`,
-        def,
-        tx,
-        ty,
-        tile,
-        tier: 1,
-        branchIndex: -1,
-        totalSpent: def.cost,
-        targeting: 'first',
-        cooldown: 0,
-        stats: { ...def.stats },
-        effectiveRange: (def.stats.range || 0) * rangeMult,
-        incomeMult,
-      };
-      world.towers.push(tower);
-      events.emit('tower:built', { tower });
-      return tower;
-    },
+    // Aggregate tech bonuses
+    this.techBonuses = {
+      startingCreditsFlat: this.unlockedTech.has('colony-logistics') ? 35 : 0,
+      sellRefundRate: this.unlockedTech.has('salvage-protocols') ? 0.85 : 0.75,
+      kineticExplosiveDamageMult: this.unlockedTech.has('kinetic-overclock') ? 1.1 : 1.0,
+      energyCryoRangeMult: this.unlockedTech.has('cryo-capacitors') ? 1.15 : 1.0,
+      tier3Discount: this.unlockedTech.has('tier3-mastery') ? 0.85 : 1.0,
+    };
 
-    upgradeTower(tower, branchIndex = 0) {
-      if (!tower) return false;
-      if (tower.tier === 1 && tower.def.upgrades?.tier2) {
-        const up = tower.def.upgrades.tier2;
-        if (world.credits < up.cost) return false;
-        world.credits -= up.cost;
-        tower.totalSpent += up.cost;
-        tower.tier = 2;
-        Object.assign(tower.stats, up.stats);
-        const rangeMult = tower.tile === '^' ? 1.15 : 1.0;
-        tower.effectiveRange = (tower.stats.range || 0) * rangeMult;
-        events.emit('tower:upgraded', { tower });
-        return true;
+    // Aggregate sector modifier effects
+    let modHpMult = 1;
+    let modSpeedMult = 1;
+    let modBountyMult = 1;
+    let modCreditsMult = 1;
+    let modExtraArmour = 0;
+    let allowSell = true;
+    let modRdMult = 1;
+
+    for (const m of this.modifiers) {
+      if (m.effects.enemyHpMult) modHpMult *= m.effects.enemyHpMult;
+      if (m.effects.enemySpeedMult) modSpeedMult *= m.effects.enemySpeedMult;
+      if (m.effects.bountyMult) modBountyMult *= m.effects.bountyMult;
+      if (m.effects.startingCreditsMult) modCreditsMult *= m.effects.startingCreditsMult;
+      if (m.effects.extraArmour) modExtraArmour += m.effects.extraArmour;
+      if (m.effects.noSell) allowSell = false;
+      if (m.effects.rdMult) modRdMult *= m.effects.rdMult;
+    }
+
+    this.enemyHpMult = this.difficulty.hpMult * modHpMult;
+    this.enemySpeedMult = modSpeedMult;
+    this.bountyMult = modBountyMult;
+    this.enemyExtraArmour = modExtraArmour;
+    this.rdMultiplier = this.difficulty.rdMult * modRdMult;
+
+    // Grid & Routes
+    this.grid = sector.grid;
+    this.rows = sector.grid.length;
+    this.cols = sector.grid[0].length;
+    const built = buildRoutes(sector);
+    this.routes = built.routes;
+    this.pathTiles = built.pathTiles;
+    this.occupiedTiles = new Map();       // "x,y" -> tower
+    this.blockedDynamicTiles = new Set(); // hazard foliage, etc.
+
+    // Entities & Pools
+    this.outposts = sector.outposts.map(createOutpost);
+    this.towers = [];
+    this.enemies = [];
+    this.effects = [];
+    this.spatialHash = new SpatialHash(2);
+    this._queryBuf = [];
+
+    this.projectiles = new ObjectPool(() => ({
+      active: false,
+      x: 0, y: 0, prevX: 0, prevY: 0,
+      target: null, targetX: 0, targetY: 0,
+      speed: 10, damage: 5, damageType: 'kinetic',
+      piercing: false, splashRadius: 0, status: null, homing: true,
+      tower: null,
+    }), 128);
+
+    this.particles = new ObjectPool(() => ({
+      active: false,
+      x: 0, y: 0, vx: 0, vy: 0,
+      size: 3, color: '#ffffff', ttl: 0, maxTtl: 0.3,
+    }), 160);
+
+    this.floatingTexts = new ObjectPool(() => ({
+      active: false,
+      x: 0, y: 0, vy: -0.9,
+      text: '', color: '#9be564', ttl: 0, maxTtl: 0.7,
+    }), 48);
+
+    // Managers
+    const startCreds = Math.round(sector.startingCredits * this.difficulty.creditsMult * modCreditsMult) + this.techBonuses.startingCreditsFlat;
+    this.economy = new EconomyManager({
+      startingCredits: startCreds,
+      sellRefundRate: this.techBonuses.sellRefundRate,
+      allowSell,
+    });
+    this.waves = new WaveManager(sector, { waitBetweenWaves });
+    this.abilities = new AbilityManager(registry, [...this.unlockedTech]);
+    this.hazards = new HazardManager(sector, planet, registry);
+
+    // Simulation state
+    this.time = 0;
+    this.status = 'playing'; // playing | won | lost
+    this.godMode = false;
+    this.enemiesKilled = 0;
+    this.totalIntegrityLost = 0;
+    this.score = 0;
+
+    this._api = this._createHookApi();
+  }
+
+  emit(event, payload) {
+    this.bus.emit(event, payload);
+  }
+
+  getCriticalIntegrity() {
+    return this.outposts.filter((o) => o.critical).reduce((s, o) => s + Math.max(0, o.integrity), 0);
+  }
+
+  getMaxCriticalIntegrity() {
+    return this.outposts.filter((o) => o.critical).reduce((s, o) => s + o.maxIntegrity, 0);
+  }
+
+  getTotalIntegrity() {
+    return this.outposts.reduce((s, o) => s + Math.max(0, o.integrity), 0);
+  }
+
+  getAliveEnemyCount() {
+    let n = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      if (this.enemies[i].alive) n++;
+    }
+    return n;
+  }
+
+  isDetectedAt(x, y, trait) {
+    for (let i = 0; i < this.towers.length; i++) {
+      const t = this.towers[i];
+      if (!t.detects.includes(trait)) continue;
+      const dx = x - t.cx;
+      const dy = y - t.cy;
+      if (dx * dx + dy * dy <= t.effectiveRange * t.effectiveRange) return true;
+    }
+    return false;
+  }
+
+  canPlaceTower(def, gx, gy) {
+    if (!def || !this.economy.canAfford(def.cost)) return false;
+    const [w, h] = def.size || [1, 1];
+    if (gx < 0 || gy < 0 || gx + w > this.cols || gy + h > this.rows) return false;
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        const tx = gx + dx;
+        const ty = gy + dy;
+        const ch = this.grid[ty][tx];
+        if (ch !== '.' && ch !== '^' && ch !== '*') return false;
+        const key = `${tx},${ty}`;
+        if (this.pathTiles.has(key)) return false;
+        if (this.occupiedTiles.has(key)) return false;
+        if (this.blockedDynamicTiles.has(key)) return false;
       }
-      if (tower.tier === 2 && tower.def.upgrades?.tier3?.[branchIndex]) {
-        const up = tower.def.upgrades.tier3[branchIndex];
-        if (world.credits < up.cost) return false;
-        world.credits -= up.cost;
-        tower.totalSpent += up.cost;
-        tower.tier = 3;
-        tower.branchIndex = branchIndex;
-        Object.assign(tower.stats, up.stats);
-        const rangeMult = tower.tile === '^' ? 1.15 : 1.0;
-        tower.effectiveRange = (tower.stats.range || 0) * rangeMult;
-        events.emit('tower:upgraded', { tower });
-        return true;
-      }
-      return false;
-    },
-
-    sellTower(tower) {
-      if (!tower || world.modifier === 'lean-colony') return false;
-      const idx = world.towers.indexOf(tower);
-      if (idx === -1) return false;
-      const refund = Math.floor(tower.totalSpent * 0.75);
-      world.credits += refund;
-      world.towers.splice(idx, 1);
-      events.emit('tower:sold', { tower, refund });
-      return true;
-    },
-
-    spawnEnemy(enemyId, pathId, hpScale = 1) {
-      const def = registry.enemies.get(enemyId);
-      const pathData = paths.get(pathId);
-      if (!def || !pathData) return null;
-      const start = samplePath(pathData, 0);
-      const speedMult = world.modifier === 'swift-swarm' ? 1.3 : 1.0;
-      const bountyMult = world.modifier === 'swift-swarm' ? 1.25 : 1.0;
-      const enemy = {
-        def,
-        pathId,
-        distance: 0,
-        progress: 0,
-        x: start.x,
-        y: start.y,
-        hp: Math.round(def.hp * hpScale),
-        maxHp: Math.round(def.hp * hpScale),
-        speed: def.speed * speedMult,
-        armour: def.armour || 0,
-        resist: def.resist || {},
-        statusResist: def.statusResist || {},
-        threat: def.threat || 1,
-        bounty: Math.round((def.bounty || 1) * bountyMult),
-        layer: def.layer || 'ground',
-        statuses: {},
-        alive: true,
-      };
-      world.enemies.push(enemy);
-      return enemy;
-    },
-
-    callWave() {
-      return callNextWave(world);
-    },
-
-    step(dt) {
-      if (world.status !== 'playing') return;
-      world.time += dt;
-
-      updateWaves(world, dt, world.waitBetweenWaves);
-
-      // Move enemies & tick statuses
-      for (const enemy of world.enemies) {
-        if (!enemy.alive) continue;
-        updateStatuses(enemy, dt);
-        const slowFactor = enemy.statuses.slow ? (1 - enemy.statuses.slow.potency) : 1;
-        enemy.distance += enemy.speed * slowFactor * dt;
-        const pathData = paths.get(enemy.pathId);
-        const sample = samplePath(pathData, enemy.distance);
-        enemy.x = sample.x;
-        enemy.y = sample.y;
-        enemy.progress = sample.progress;
-
-        if (sample.done) {
-          enemy.alive = false;
-          const outpost = world.outposts.find((o) => o.id === pathData.to) || world.outposts[0];
-          if (outpost && !world.invincible) {
-            outpost.integrity = Math.max(0, outpost.integrity - enemy.threat);
-          }
-          events.emit('outpost:hit', { enemy, outpost });
-        }
-      }
-
-      // Tower updates & firing
-      for (const tower of world.towers) {
-        if (tower.def.attack?.type === 'economy') {
-          tower.cooldown -= dt;
-          if (tower.cooldown <= 0) {
-            tower.cooldown = tower.stats.interval || 10;
-            const income = Math.round((tower.stats.income || 12) * tower.incomeMult);
-            world.credits += income;
-            events.emit('economy:income', { tower, income });
-          }
-          continue;
-        }
-
-        tower.cooldown = Math.max(0, tower.cooldown - dt);
-        if (tower.cooldown > 0) continue;
-
-        const target = selectTarget(world, tower);
-        if (!target) continue;
-
-        tower.cooldown = 1 / (tower.stats.rate || 1);
-        fireTower(world, tower, target);
-      }
-
-      // Projectiles
-      for (const proj of world.projectiles) {
-        if (!proj.active) continue;
-        if (!proj.target || !proj.target.alive) {
-          proj.active = false;
-          continue;
-        }
-        const dx = proj.target.x - proj.x;
-        const dy = proj.target.y - proj.y;
-        const dist = Math.hypot(dx, dy);
-        const move = proj.speed * dt;
-        if (dist <= move) {
-          proj.active = false;
-          resolveHit(world, proj);
-        } else {
-          proj.x += (dx / dist) * move;
-          proj.y += (dy / dist) * move;
-        }
-      }
-
-      world.enemies = world.enemies.filter((e) => e.alive);
-      world.projectiles = world.projectiles.filter((p) => p.active);
-
-      // Win / Loss check
-      const criticalDead = world.outposts.some((o) => o.critical && o.integrity <= 0);
-      if (criticalDead) {
-        world.status = 'lost';
-        events.emit('sector:lost', { world });
-      } else if (world.waves.index >= world.waves.total && world.enemies.length === 0) {
-        world.status = 'won';
-        const stars = computeStars(world);
-        events.emit('sector:won', { world, stars });
-      }
-    },
-  };
-
-  return world;
-}
-
-function selectTarget(world, tower) {
-  const valid = world.enemies.filter((e) => {
-    if (!e.alive) return false;
-    if (!tower.def.targets.includes(e.layer)) return false;
-    const dist = Math.hypot(e.x - tower.tx, e.y - tower.ty);
-    if (dist > tower.effectiveRange) return false;
-    if (tower.stats.minRange && dist < tower.stats.minRange) return false;
+    }
     return true;
-  });
-  if (valid.length === 0) return null;
+  }
 
-  if (tower.targeting === 'strongest') {
-    return valid.reduce((a, b) => (b.hp > a.hp ? b : a));
+  placeTower(defId, gx, gy) {
+    const def = this.registry.towers.get(defId);
+    if (!def || !this.canPlaceTower(def, gx, gy)) return null;
+    if (!this.economy.spend(def.cost)) return null;
+
+    const tileChar = this.grid[gy][gx];
+    const tower = createTower(def, gx, gy, tileChar, this.techBonuses);
+    this.towers.push(tower);
+    for (let dy = 0; dy < tower.h; dy++) {
+      for (let dx = 0; dx < tower.w; dx++) {
+        this.occupiedTiles.set(`${gx + dx},${gy + dy}`, tower);
+      }
+    }
+    this._recomputeAuraBuffs();
+    this.emit('tower:built', { tower });
+    this.emit('credits:changed', { credits: this.economy.credits, delta: -def.cost });
+    return tower;
   }
-  if (tower.targeting === 'weakest') {
-    return valid.reduce((a, b) => (b.hp < a.hp ? b : a));
+
+  getUpgradeOptions(tower) {
+    if (!tower || tower.tier >= 3) return [];
+    const upg = tower.def.upgrades;
+    if (!upg) return [];
+    if (tower.tier === 1 && upg.tier2) {
+      return [{ index: 0, tier: 2, name: upg.tier2.name || `${tower.def.name} Mk II`, ...upg.tier2 }];
+    }
+    if (tower.tier === 2 && Array.isArray(upg.tier3)) {
+      return upg.tier3.map((b, idx) => ({
+        index: idx,
+        tier: 3,
+        ...b,
+        cost: Math.round(b.cost * this.techBonuses.tier3Discount),
+      }));
+    }
+    return [];
   }
-  if (tower.targeting === 'closest') {
-    return valid.reduce((a, b) =>
-      Math.hypot(b.x - tower.tx, b.y - tower.ty) < Math.hypot(a.x - tower.tx, a.y - tower.ty) ? b : a
+
+  upgradeTower(tower, branchIndex = 0) {
+    const options = this.getUpgradeOptions(tower);
+    const chosen = options[branchIndex];
+    if (!chosen || !this.economy.canAfford(chosen.cost)) return false;
+
+    this.economy.spend(chosen.cost);
+    tower.totalSpent += chosen.cost;
+    tower.tier = chosen.tier;
+    if (chosen.tier === 3) {
+      tower.branchName = chosen.name;
+    }
+
+    if (chosen.stats) {
+      Object.assign(tower.stats, chosen.stats);
+      // Re-apply tech damage/range multipliers gently to upgraded stats
+      if (chosen.stats.damage && this.techBonuses.kineticExplosiveDamageMult !== 1 &&
+          (tower.stats.damageType === 'kinetic' || tower.stats.damageType === 'explosive')) {
+        tower.stats.damage = Math.round(tower.stats.damage * this.techBonuses.kineticExplosiveDamageMult * 10) / 10;
+      }
+      if (chosen.stats.range && this.techBonuses.energyCryoRangeMult !== 1 &&
+          (tower.stats.damageType === 'energy' || tower.stats.damageType === 'cryo')) {
+        tower.stats.range = Math.round(tower.stats.range * this.techBonuses.energyCryoRangeMult * 100) / 100;
+      }
+    }
+    if (chosen.attack) {
+      Object.assign(tower.attack, chosen.attack);
+    }
+
+    this._recomputeAuraBuffs();
+    tower.def.hooks?.onUpgrade?.(tower, chosen, this._api);
+    this.emit('tower:upgraded', { tower, upgrade: chosen });
+    this.emit('credits:changed', { credits: this.economy.credits, delta: -chosen.cost });
+    return true;
+  }
+
+  sellTower(tower) {
+    if (!tower || !this.economy.allowSell) return 0;
+    const idx = this.towers.indexOf(tower);
+    if (idx === -1) return 0;
+
+    const refund = this.economy.getSellRefund(tower);
+    this.towers.splice(idx, 1);
+    for (let dy = 0; dy < tower.h; dy++) {
+      for (let dx = 0; dx < tower.w; dx++) {
+        this.occupiedTiles.delete(`${tower.x + dx},${tower.y + dy}`);
+      }
+    }
+    this.economy.addCredits(refund);
+    this._recomputeAuraBuffs();
+    this.spawnFloatingText(tower.cx, tower.cy, `+${refund}`, '#facc15');
+    this.emit('tower:sold', { tower, refund });
+    this.emit('credits:changed', { credits: this.economy.credits, delta: refund });
+    return refund;
+  }
+
+  _recomputeAuraBuffs() {
+    for (const t of this.towers) {
+      t.rangeBuff = 1;
+      t.rateBuff = 1;
+    }
+    for (const src of this.towers) {
+      if (src.stats.auraRateBuff || src.stats.auraRangeBuff) {
+        const rad = src.stats.auraRadius || 2.2;
+        for (const dst of this.towers) {
+          if (dst === src) continue;
+          const d = Math.hypot(dst.cx - src.cx, dst.cy - src.cy);
+          if (d <= rad) {
+            if (src.stats.auraRateBuff) dst.rateBuff = Math.max(dst.rateBuff, src.stats.auraRateBuff);
+            if (src.stats.auraRangeBuff) dst.rangeBuff = Math.max(dst.rangeBuff, src.stats.auraRangeBuff);
+          }
+        }
+      }
+    }
+    for (const t of this.towers) {
+      const baseRange = t.stats.range || 0;
+      t.effectiveRange = baseRange * (t.isHighGround ? 1.15 : 1) * t.rangeBuff;
+    }
+  }
+
+  spawnEnemy(enemyId, pathId, atProgress = 0, waveHpMult = 1) {
+    const def = this.registry.enemies.get(enemyId);
+    if (!def) return null;
+    const route = this.routes.get(pathId) || this.routes.values().next().value;
+    const enemy = createEnemy(
+      def,
+      route.id,
+      route,
+      waveHpMult * this.enemyHpMult,
+      this.enemySpeedMult,
+      this.enemyExtraArmour,
+      this.bountyMult
     );
-  }
-  return valid.reduce((a, b) => (b.progress > a.progress ? b : a));
-}
-
-function fireTower(world, tower, target) {
-  world.events.emit('tower:fired', { tower, target });
-  world.projectiles.push({
-    active: true,
-    x: tower.tx,
-    y: tower.ty,
-    target,
-    speed: tower.def.attack?.speed || 11,
-    damage: tower.stats.damage || 5,
-    damageType: tower.stats.damageType || 'kinetic',
-    splashRadius: tower.stats.splashRadius || 0,
-    slow: tower.stats.slow || 0,
-    chains: tower.stats.chains || 0,
-  });
-}
-
-function resolveHit(world, proj) {
-  if (proj.splashRadius > 0) {
-    for (const enemy of world.enemies) {
-      if (!enemy.alive || enemy.layer !== 'ground') continue;
-      if (Math.hypot(enemy.x - proj.target.x, enemy.y - proj.target.y) <= proj.splashRadius) {
-        applyDamage(world, enemy, proj.damage, proj.damageType);
-      }
+    if (atProgress > 0) {
+      enemy.distance = route.totalLength * Math.min(0.95, atProgress);
+      const s = sampleRoute(route, enemy.distance);
+      enemy.x = enemy.prevX = s.x;
+      enemy.y = enemy.prevY = s.y;
+      enemy.progress = s.progress;
     }
-    return;
+    this.enemies.push(enemy);
+    def.hooks?.onSpawn?.(enemy, this._api);
+    this.emit('enemy:spawned', { enemy });
+    return enemy;
   }
 
-  applyDamage(world, proj.target, proj.damage, proj.damageType);
-  if (proj.slow > 0) {
-    applyStatus(proj.target, 'slow', { potency: proj.slow, duration: 2.5 });
+  spawnFloatingText(x, y, text, color = '#9be564') {
+    const ft = this.floatingTexts.acquire();
+    ft.x = x;
+    ft.y = y;
+    ft.vy = -0.85;
+    ft.text = text;
+    ft.color = color;
+    ft.ttl = 0.75;
+    ft.maxTtl = 0.75;
   }
-  if (proj.chains > 0) {
-    let bounced = 0;
-    for (const other of world.enemies) {
-      if (other === proj.target || !other.alive) continue;
-      if (Math.hypot(other.x - proj.target.x, other.y - proj.target.y) <= 2.2) {
-        applyDamage(world, other, proj.damage * 0.75, proj.damageType);
-        bounced++;
-        if (bounced >= proj.chains) break;
-      }
+
+  spawnBurst(x, y, color, count = 6) {
+    for (let i = 0; i < count; i++) {
+      const pt = this.particles.acquire();
+      const a = this.rng.next() * Math.PI * 2;
+      const spd = this.rng.range(0.8, 3.2);
+      pt.x = x;
+      pt.y = y;
+      pt.vx = Math.cos(a) * spd;
+      pt.vy = Math.sin(a) * spd;
+      pt.size = this.rng.range(2.5, 4.5);
+      pt.color = color;
+      pt.ttl = this.rng.range(0.2, 0.42);
+      pt.maxTtl = pt.ttl;
     }
   }
-}
 
-export function computeStars(world) {
-  const crits = world.outposts.filter((o) => o.critical);
-  const totalMax = crits.reduce((s, o) => s + o.maxIntegrity, 0);
-  const totalCur = crits.reduce((s, o) => s + o.integrity, 0);
-  if (totalCur >= totalMax) return 3;
-  if (totalCur >= totalMax * 0.5) return 2;
-  return 1;
+  _createHookApi() {
+    const world = this;
+    const readOnlyWorld = {
+      get cols() { return world.cols; },
+      get rows() { return world.rows; },
+      get grid() { return world.grid; },
+      get outposts() { return world.outposts; },
+      get towers() { return world.towers; },
+      enemiesInRadius(x, y, r) {
+        return world.spatialHash.queryCircle(x, y, r, []);
+      },
+      isTileFreeForHazard(x, y) {
+        const ch = world.grid[y]?.[x];
+        const key = `${x},${y}`;
+        return ch === '.' && !world.pathTiles.has(key) && !world.occupiedTiles.has(key) && !world.blockedDynamicTiles.has(key);
+      },
+    };
+
+    return {
+      _rawWorld: world,
+      world: readOnlyWorld,
+      get time() { return world.time; },
+      rng: () => world.rng.next(),
+      emit: (event, data) => world.emit(event, data),
+      damage: (target, amount, type, opts = {}) => world.applyDamage(target, amount, type, opts),
+      applyStatus: (target, id, opts = {}) => applyStatus(target, id, opts, world.registry.statuses),
+      spawn: (enemyId, pathId, atProgress = 0) => world.spawnEnemy(enemyId, pathId, atProgress, world.waves.getWaveHpMultiplier(world.waves.currentWaveIndex)),
+      addCredits: (amount, x, y) => {
+        const gained = world.economy.addCredits(amount);
+        if (x !== undefined && y !== undefined) {
+          world.spawnFloatingText(x, y, `+${gained}`, '#facc15');
+        }
+        world.emit('credits:changed', { credits: world.economy.credits, delta: gained });
+      },
+      healOutposts: (amount) => {
+        for (const op of world.outposts) {
+          if (op.integrity > 0) {
+            op.integrity = Math.min(op.maxIntegrity, op.integrity + amount);
+            world.spawnFloatingText(op.x + 0.5, op.y + 0.3, `+${amount}`, '#9be564');
+          }
+        }
+        world.emit('outpost:healed', { integrity: world.getTotalIntegrity() });
+      },
+      addEffect: (fx) => world.effects.push(fx),
+      spawnBurst: (x, y, color, count) => world.spawnBurst(x, y, color, count),
+      spawnProjectile: (cfg) => {
+        const p = world.projectiles.acquire();
+        p.x = p.prevX = cfg.x;
+        p.y = p.prevY = cfg.y;
+        p.target = cfg.target || null;
+        p.targetX = cfg.target ? cfg.target.x : cfg.targetX;
+        p.targetY = cfg.target ? cfg.target.y : cfg.targetY;
+        p.speed = cfg.speed;
+        p.damage = cfg.damage;
+        p.damageType = cfg.damageType;
+        p.piercing = Boolean(cfg.piercing);
+        p.splashRadius = cfg.splashRadius || 0;
+        p.status = cfg.status || null;
+        p.homing = Boolean(cfg.homing);
+        p.tower = cfg.tower || null;
+        return p;
+      },
+      toggleDynamicBlock: (x, y, blocked) => {
+        const key = `${x},${y}`;
+        if (blocked) world.blockedDynamicTiles.add(key);
+        else world.blockedDynamicTiles.delete(key);
+      },
+    };
+  }
+
+  applyDamage(enemy, raw, type, opts = {}) {
+    if (!enemy || !enemy.alive) return 0;
+    const res = resolveDamage(raw, type, enemy, opts);
+    if (res.immune) {
+      if (!opts.isDot) this.spawnFloatingText(enemy.x, enemy.y - 0.3, 'IMMUNE', '#94a3b8');
+      return 0;
+    }
+
+    enemy.sinceLastHit = 0;
+    enemy.hitFlash = 0.08;
+    enemy.shield = Math.max(0, enemy.shield - res.shieldDamage);
+    enemy.hp -= res.hpDamage;
+
+    if (opts.source) {
+      opts.source.totalDamage += res.totalDamage;
+    }
+
+    enemy.def.hooks?.onDamaged?.(enemy, res.totalDamage, type, this._api);
+
+    if (enemy.hp <= 0 && enemy.alive) {
+      enemy.alive = false;
+      enemy.killedBy = opts.source || null;
+    }
+    return res.totalDamage;
+  }
+
+  /**
+   * Fixed-timestep update running systems in exact Section 11.5 order:
+   * waves -> hazards -> enemy movement -> status effects -> tower targeting & firing
+   * -> projectiles -> deaths -> economy -> win/loss checks.
+   */
+  step(dt) {
+    if (this.status !== 'playing') return;
+    this.time += dt;
+
+    // 1. Waves
+    this.waves.update(dt, this);
+
+    // 2. Hazards
+    this.hazards.update(dt, this._api);
+
+    // 3. Enemy movement & spatial hash rebuild
+    this.spatialHash.clear();
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.alive) continue;
+
+      e.prevX = e.x;
+      e.prevY = e.y;
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+
+      const route = getRoute(this, e);
+      const spdMult = getSpeedMultiplier(e);
+      e.distance += e.speed * spdMult * dt;
+
+      const sample = sampleRoute(route, e.distance);
+      e.x = sample.x;
+      e.y = sample.y;
+      e.angle = sample.angle;
+      e.progress = sample.progress;
+
+      if (sample.finished) {
+        e.alive = false;
+        e.reachedOutpost = true;
+        this._handleOutpostBreach(e, route.to);
+        continue;
+      }
+
+      this.spatialHash.insert(e);
+    }
+
+    // 4. Status effects + enemy traits & hooks
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.alive) continue;
+      tickStatuses(e, dt, this._api);
+      for (const traitName of e.traits) {
+        traitBehaviours[traitName]?.onUpdate?.(e, dt, this._api);
+      }
+      e.def.hooks?.onUpdate?.(e, dt, this._api);
+    }
+
+    // 5. Tower targeting & firing
+    for (let i = 0; i < this.towers.length; i++) {
+      const t = this.towers[i];
+      if (t.flash > 0) t.flash = Math.max(0, t.flash - dt);
+      if (t.disabledTimer > 0) {
+        t.disabledTimer = Math.max(0, t.disabledTimer - dt);
+        continue;
+      }
+
+      const behaviour = attackBehaviours[t.attack.type];
+      if (behaviour?.tick) {
+        behaviour.tick(t, dt, this._api);
+      }
+      t.def.hooks?.onUpdate?.(t, dt, this._api);
+
+      if (!behaviour?.fire) continue;
+
+      t.cooldown -= dt;
+      if (t.cooldown > 0) continue;
+
+      const nearby = this.spatialHash.queryCircle(t.cx, t.cy, t.effectiveRange, this._queryBuf);
+      const target = selectTarget(t, nearby, this);
+      if (target) {
+        const rate = Math.max(0.1, (t.stats.rate || 1) * t.rateBuff);
+        t.cooldown = 1 / rate;
+        t.flash = 0.1;
+        t.shotsFired++;
+        behaviour.fire(t, target, this._api);
+        t.def.hooks?.onShoot?.(t, target, this._api);
+      }
+    }
+
+    // 6. Projectiles, effects, particles, floating texts
+    this._updateProjectiles(dt);
+    this._updateVisuals(dt);
+
+    // 7. Deaths & bounties
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.alive) continue;
+
+      if (!e.reachedOutpost) {
+        this.enemiesKilled++;
+        this.score += e.bounty * 10;
+        this.economy.addCredits(e.bounty);
+        if (e.killedBy) e.killedBy.kills++;
+
+        for (const traitName of e.traits) {
+          traitBehaviours[traitName]?.onDeath?.(e, this._api);
+        }
+        e.def.hooks?.onDeath?.(e, this._api);
+
+        this.spawnBurst(e.x, e.y, this.planet.palette.accent, e.traits.includes('boss') ? 18 : 6);
+        this.spawnFloatingText(e.x, e.y, `+${e.bounty}`, '#9be564');
+        this.emit('enemy:died', { enemy: e });
+        this.emit('credits:changed', { credits: this.economy.credits, delta: e.bounty });
+      }
+      this.enemies.splice(i, 1);
+    }
+
+    // 8. Economy & ability cooldowns
+    this.abilities.update(dt);
+
+    // 9. Win / loss checks
+    this._checkOutcome();
+  }
+
+  _handleOutpostBreach(enemy, outpostId) {
+    const outpost = this.outposts.find((o) => o.id === outpostId) || this.outposts[0];
+    if (!outpost) return;
+
+    enemy.def.hooks?.onReachOutpost?.(enemy, outpost, this._api);
+    if (!this.godMode) {
+      const dmg = enemy.threat;
+      outpost.integrity = Math.max(0, outpost.integrity - dmg);
+      this.totalIntegrityLost += dmg;
+    }
+    this.spawnFloatingText(outpost.x + 0.5, outpost.y + 0.2, `-${enemy.threat}`, '#ff5c6c');
+    this.emit('outpost:damaged', {
+      outpost,
+      damage: enemy.threat,
+      remaining: outpost.integrity,
+      totalIntegrity: this.getTotalIntegrity(),
+    });
+  }
+
+  _updateProjectiles(dt) {
+    const active = this.projectiles.active;
+    for (let i = active.length - 1; i >= 0; i--) {
+      const p = active[i];
+      p.prevX = p.x;
+      p.prevY = p.y;
+
+      if (p.homing && p.target && p.target.alive) {
+        p.targetX = p.target.x;
+        p.targetY = p.target.y;
+      }
+
+      const dx = p.targetX - p.x;
+      const dy = p.targetY - p.y;
+      const dist = Math.hypot(dx, dy);
+      const stepDist = p.speed * dt;
+
+      if (dist <= stepDist + 0.08) {
+        p.x = p.targetX;
+        p.y = p.targetY;
+        this._detonateProjectile(p);
+        this.projectiles.releaseAt(i);
+      } else {
+        p.x += (dx / dist) * stepDist;
+        p.y += (dy / dist) * stepDist;
+      }
+    }
+  }
+
+  _detonateProjectile(p) {
+    if (p.splashRadius > 0) {
+      const hits = this.spatialHash.queryCircle(p.x, p.y, p.splashRadius, this._queryBuf);
+      for (const e of hits) {
+        if (p.tower && !p.tower.targets.includes(e.layer)) continue;
+        this.applyDamage(e, p.damage, p.damageType, { source: p.tower, piercing: p.piercing });
+        if (p.status) applyStatus(e, p.status.id, p.status, this.registry.statuses);
+        p.tower?.def.hooks?.onHit?.(p.tower, e, this._api);
+      }
+      this.effects.push({
+        kind: 'blast',
+        x: p.x,
+        y: p.y,
+        radius: p.splashRadius,
+        damageType: p.damageType,
+        ttl: 0.24,
+        maxTtl: 0.24,
+      });
+    } else if (p.target && p.target.alive) {
+      let dmg = p.damage;
+      const hookResult = p.tower?.def.hooks?.onHit?.(p.tower, p.target, this._api, dmg);
+      if (typeof hookResult === 'number') dmg = hookResult;
+      this.applyDamage(p.target, dmg, p.damageType, { source: p.tower, piercing: p.piercing });
+      if (p.status) applyStatus(p.target, p.status.id, p.status, this.registry.statuses);
+    }
+  }
+
+  _updateVisuals(dt) {
+    for (let i = this.effects.length - 1; i >= 0; i--) {
+      this.effects[i].ttl -= dt;
+      if (this.effects[i].ttl <= 0) this.effects.splice(i, 1);
+    }
+
+    const pts = this.particles.active;
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const pt = pts[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.ttl -= dt;
+      if (pt.ttl <= 0) this.particles.releaseAt(i);
+    }
+
+    const fts = this.floatingTexts.active;
+    for (let i = fts.length - 1; i >= 0; i--) {
+      const ft = fts[i];
+      ft.y += ft.vy * dt;
+      ft.ttl -= dt;
+      if (ft.ttl <= 0) this.floatingTexts.releaseAt(i);
+    }
+  }
+
+  _checkOutcome() {
+    // Loss: any critical outpost reaches 0 integrity
+    const criticalFallen = this.outposts.some((o) => o.critical && o.integrity <= 0);
+    if (criticalFallen) {
+      this.status = 'lost';
+      this.emit('sector:lost', {
+        wave: this.waves.getWaveNumber(),
+        score: this.score,
+      });
+      return;
+    }
+
+    // Win: all waves completed and zero live enemies
+    if (this.waves.state === 'complete' && this.getAliveEnemyCount() === 0) {
+      this.status = 'won';
+      const critNow = this.getCriticalIntegrity();
+      const critMax = this.getMaxCriticalIntegrity();
+      const allOutpostsIntact = this.totalIntegrityLost === 0;
+
+      let stars = 1;
+      if (critNow >= critMax * 0.5) stars = 2;
+      if (allOutpostsIntact) stars = 3;
+
+      const baseRd = this.sector.researchReward ?? 20;
+      const rdEarned = Math.round((baseRd + stars * 8) * this.rdMultiplier);
+      const finalScore = this.score + this.economy.credits * 2 + Math.round(critNow * 50);
+
+      this.emit('sector:won', {
+        stars,
+        rdEarned,
+        score: finalScore,
+        difficulty: this.difficultyKey,
+        integrityRemaining: critNow,
+        integrityMax: critMax,
+      });
+    }
+  }
 }

@@ -1,29 +1,77 @@
+// js/content/towers/cryo-emitter.js
 export default {
   id: 'cryo-emitter',
   name: 'Cryo Emitter',
-  description: 'Chills ground and air targets, slowing their advance.',
+  description: 'Emits chilling pulses that slow ground and air enemies in range.',
   cost: 80,
   size: [1, 1],
   targets: ['ground', 'air'],
   detects: [],
-  stats: { range: 2.8, damage: 3, rate: 1.6, slow: 0.35, damageType: 'cryo' },
-  attack: { type: 'projectile', speed: 11 },
+  stats: { range: 2.8, damage: 2, rate: 0.9, damageType: 'cryo', slowStrength: 0.35, slowDuration: 2.2 },
+  attack: { type: 'area-pulse' },
   upgrades: {
-    tier2: { cost: 65, stats: { slow: 0.45, range: 3.2 } },
+    tier2: { name: 'Cryo Emitter Mk II', cost: 70, stats: { range: 3.2, slowStrength: 0.45, damage: 4 } },
     tier3: [
-      { name: 'Permafrost', cost: 140, stats: { slow: 0.6, range: 3.6 } },
-      { name: 'Shatter Lance', cost: 140, stats: { damage: 18, rate: 2.0 } },
+      {
+        name: 'Permafrost Core',
+        description: '55% slow plus brittle corrosion that strips armour.',
+        cost: 140,
+        stats: { slowStrength: 0.55, slowDuration: 2.8, damage: 7, appliesCorrode: true },
+      },
+      {
+        name: 'Flash Freeze',
+        description: 'Every 4th pulse freezes all enemies in range solid for 0.9s.',
+        cost: 140,
+        stats: { range: 3.5, slowStrength: 0.45, flashFreezeEvery: 4 },
+      },
     ],
   },
-  unlock: 'tech-cryo',
-  draw(ctx, tower, time, ts) {
-    ctx.strokeStyle = '#22d3ee';
-    ctx.lineWidth = 2.5;
+  unlock: 'start',
+  hooks: {
+    onShoot(tower, target, api) {
+      if (tower.stats.flashFreezeEvery && tower.shotsFired % tower.stats.flashFreezeEvery === 0) {
+        const list = api.world.enemiesInRadius(tower.cx, tower.cy, tower.effectiveRange);
+        for (const e of list) {
+          api.applyStatus(e, 'stun', { duration: 0.9 });
+        }
+        api.addEffect({
+          kind: 'blast',
+          x: tower.cx,
+          y: tower.cy,
+          radius: tower.effectiveRange,
+          damageType: 'cryo',
+          ttl: 0.32,
+          maxTtl: 0.32,
+        });
+      }
+    },
+  },
+  draw(ctx, tower, time) {
+    // Rotating crystal snowflake emitter
+    ctx.fillStyle = '#0f293a';
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, -ts * 0.34);
-    ctx.lineTo(ts * 0.3, ts * 0.24);
-    ctx.lineTo(-ts * 0.3, ts * 0.24);
-    ctx.closePath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(time * 0.9);
+    ctx.strokeStyle = tower.flash > 0 ? '#ffffff' : '#bae6fd';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * 10, Math.sin(a) * 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = '#7dd3fc';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
   },
 };

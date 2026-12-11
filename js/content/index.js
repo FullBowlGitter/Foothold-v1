@@ -53,7 +53,9 @@ export const manifest = {
 
 function toMap(list) {
   const m = new Map();
-  for (const item of list) m.set(item.id, item);
+  for (const item of list) {
+    if (item && typeof item === 'object' && typeof item.id === 'string') m.set(item.id, item);
+  }
   return m;
 }
 
@@ -63,27 +65,31 @@ function toMap(list) {
  */
 export function buildRegistry(customManifest = manifest) {
   const errors = validateContent(customManifest);
+  const normalized = { ...customManifest };
+  for (const key of ['towers', 'enemies', 'projectiles', 'statuses', 'abilities', 'tech', 'modifiers', 'planets', 'sectors']) {
+    normalized[key] = Array.isArray(customManifest?.[key]) ? customManifest[key] : [];
+  }
   const hazards = new Map();
-  for (const p of customManifest.planets || []) {
-    for (const [hid, hdef] of Object.entries(p.hazardDefs || {})) {
+  for (const p of normalized.planets) {
+    for (const [hid, hdef] of Object.entries(p?.hazardDefs || {})) {
       hazards.set(hid, hdef);
     }
   }
 
   const registry = {
-    manifest: customManifest,
-    towers: toMap(customManifest.towers || []),
-    enemies: toMap(customManifest.enemies || []),
-    projectiles: toMap(customManifest.projectiles || []),
-    statuses: toMap(customManifest.statuses || []),
-    abilities: toMap(customManifest.abilities || []),
-    tech: toMap(customManifest.tech || []),
-    modifiers: toMap(customManifest.modifiers || []),
-    planets: toMap(customManifest.planets || []),
-    sectors: toMap(customManifest.sectors || []),
+    manifest: normalized,
+    towers: toMap(normalized.towers),
+    enemies: toMap(normalized.enemies),
+    projectiles: toMap(normalized.projectiles),
+    statuses: toMap(normalized.statuses),
+    abilities: toMap(normalized.abilities),
+    tech: toMap(normalized.tech),
+    modifiers: toMap(normalized.modifiers),
+    planets: toMap(normalized.planets),
+    sectors: toMap(normalized.sectors),
     hazards,
     sectorsByPlanet(planetId) {
-      return (customManifest.sectors || []).filter((s) => s.planet === planetId);
+      return normalized.sectors.filter((s) => s?.planet === planetId);
     },
   };
 

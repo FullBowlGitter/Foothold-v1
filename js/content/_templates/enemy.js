@@ -20,7 +20,7 @@ export default {
   hooks: {
     // Optional hooks: onSpawn(enemy, api), onUpdate(enemy, dt, api), onDamaged(enemy, amount, type, api), onDeath(enemy, api), onReachOutpost(enemy, outpost, api)
   },
-  draw(ctx, enemy, time) {
+  draw(ctx, _enemy, _time) {
     // Context is centred on the enemy in a 40x40 logical tile box.
     ctx.fillStyle = '#38d9f5';
     ctx.beginPath();

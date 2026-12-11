@@ -1,19 +1,20 @@
 // js/ui/buildpanel.js
 // Touch-first tower build palette and floating Confirm/Cancel placement bar.
 
+import { getRequiredContext, getRequiredElement } from '../engine/dom.js';
 export class BuildPanel {
   constructor(world, callbacks) {
     this.world = world;
     this.cb = callbacks;
-    this.elPalette = document.getElementById('build-palette');
-    this.elPlacementBar = document.getElementById('placement-bar');
-    this.elPlacementStatus = document.getElementById('placement-status');
-    this.btnConfirm = document.getElementById('btn-confirm-build');
-    this.btnCancel = document.getElementById('btn-cancel-build');
+    this.elPalette = getRequiredElement('build-palette');
+    this.elPlacementBar = getRequiredElement('placement-bar');
+    this.elPlacementStatus = getRequiredElement('placement-status');
+    this.btnConfirm = getRequiredElement('btn-confirm-build', HTMLButtonElement);
+    this.btnCancel = getRequiredElement('btn-cancel-build', HTMLButtonElement);
 
     this.towerDefs = (world.sector.towers || [])
       .map((id) => world.registry.towers.get(id))
-      .filter(Boolean);
+      .filter((def) => def && world.isTowerUnlocked(def));
 
     this._cards = new Map();
     this._unsubs = [];
@@ -46,7 +47,7 @@ export class BuildPanel {
       const icon = document.createElement('canvas');
       icon.width = 68;
       icon.height = 68;
-      const ictx = icon.getContext('2d');
+      const ictx = getRequiredContext(icon);
       ictx.save();
       ictx.translate(34, 34);
       ictx.scale(1.45, 1.45);

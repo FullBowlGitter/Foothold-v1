@@ -14,6 +14,13 @@ import { InfoPanel } from './ui/infopanel.js';
 import { OrbitView, PlanetMapView, isSectorUnlocked } from './ui/campaignmap.js';
 import { TechTreeView, SettingsModal } from './ui/menus.js';
 
+import { getRequiredContext, getRequiredElement } from './engine/dom.js';
+
+/** @typedef {typeof import('./content/towers/pulse-turret.js').default} TowerDefinition */
+/** @typedef {ReturnType<typeof import('./game/entities.js').createTower>} TowerEntity */
+/** @typedef {ReturnType<typeof import('./game/entities.js').createEnemy>} EnemyEntity */
+/** @typedef {typeof import('./content/abilities/index.js').abilities[number]} AbilityDefinition */
+
 const DEBUG_MODE = new URLSearchParams(window.location.search).has('debug');
 
 class FootholdApp {
@@ -44,8 +51,8 @@ class FootholdApp {
   }
 
   _showValidationErrors(errors) {
-    const screen = document.getElementById('screen-error');
-    const list = document.getElementById('error-list');
+    const screen = getRequiredElement('screen-error');
+    const list = getRequiredElement('error-list');
     list.innerHTML = errors
       .map((err) => `<li><strong>${err.file}</strong> → <code>${err.field}</code>: expected ${err.expected}</li>`)
       .join('');
@@ -59,7 +66,7 @@ class FootholdApp {
     document.documentElement.dataset.textScale = s.largeText ? 'large' : 'normal';
     this.audio.setMuted(!s.sound);
 
-    const muteBtn = document.getElementById('btn-title-mute');
+    const muteBtn = getRequiredElement('btn-title-mute');
     if (muteBtn) muteBtn.textContent = s.sound ? 'Sound: On' : 'Sound: Off';
 
     if (this.session) {
@@ -83,9 +90,9 @@ class FootholdApp {
         this.persistSave();
         this._applySettingsToDom();
         this._updateTitleSummary();
-        if (this.currentScreen === 'orbit') this.orbitView.show();
-        if (this.currentScreen === 'planet') this.planetView.show(this.activePlanetId);
-        if (this.currentScreen === 'tech') this.techView.render();
+        if (this.currentScreen === 'orbit') this.orbitView?.show();
+        if (this.currentScreen === 'planet') this.planetView?.show(this.activePlanetId);
+        if (this.currentScreen === 'tech') this.techView?.render();
       },
     });
 
@@ -139,17 +146,17 @@ class FootholdApp {
     window.addEventListener('keydown', unlockOnce);
 
     // Title buttons
-    document.getElementById('btn-play').addEventListener('click', () => {
+    getRequiredElement('btn-play').addEventListener('click', () => {
       this.audio.unlock();
       this.audio.play('ui:click');
       this.showScreen('orbit');
     });
-    document.getElementById('btn-title-tech').addEventListener('click', () => {
+    getRequiredElement('btn-title-tech').addEventListener('click', () => {
       this.prevScreenForTech = 'title';
       this.showScreen('tech');
     });
-    document.getElementById('btn-title-settings').addEventListener('click', () => this.settingsModal.open());
-    document.getElementById('btn-title-mute').addEventListener('click', () => {
+    getRequiredElement('btn-title-settings').addEventListener('click', () => this.settingsModal?.open());
+    getRequiredElement('btn-title-mute').addEventListener('click', () => {
       this.save.settings.sound = !this.save.settings.sound;
       this.persistSave();
       this._applySettingsToDom();
@@ -158,23 +165,23 @@ class FootholdApp {
     });
 
     // Orbit topbar
-    document.getElementById('btn-orbit-title').addEventListener('click', () => this.showScreen('title'));
-    document.getElementById('btn-orbit-tech').addEventListener('click', () => {
+    getRequiredElement('btn-orbit-title').addEventListener('click', () => this.showScreen('title'));
+    getRequiredElement('btn-orbit-tech').addEventListener('click', () => {
       this.prevScreenForTech = 'orbit';
       this.showScreen('tech');
     });
-    document.getElementById('btn-orbit-settings').addEventListener('click', () => this.settingsModal.open());
+    getRequiredElement('btn-orbit-settings').addEventListener('click', () => this.settingsModal?.open());
 
     // Planet topbar
-    document.getElementById('btn-planet-orbit').addEventListener('click', () => this.showScreen('orbit'));
-    document.getElementById('btn-planet-tech').addEventListener('click', () => {
+    getRequiredElement('btn-planet-orbit').addEventListener('click', () => this.showScreen('orbit'));
+    getRequiredElement('btn-planet-tech').addEventListener('click', () => {
       this.prevScreenForTech = 'planet';
       this.showScreen('tech');
     });
-    document.getElementById('btn-planet-settings').addEventListener('click', () => this.settingsModal.open());
+    getRequiredElement('btn-planet-settings').addEventListener('click', () => this.settingsModal?.open());
 
     // Tech topbar
-    document.getElementById('btn-tech-back').addEventListener('click', () => this.showScreen(this.prevScreenForTech));
+    getRequiredElement('btn-tech-back').addEventListener('click', () => this.showScreen(this.prevScreenForTech));
 
     // Auto-pause when tab loses visibility or portrait phone triggers rotate prompt
     document.addEventListener('visibilitychange', () => {
@@ -191,7 +198,8 @@ class FootholdApp {
   }
 
   _updateTitleSummary() {
-    const el = document.getElementById('title-progress-summary');
+    const el = getRequiredElement('title-progress-summary');
+    if (!this.registry) return;
     const sectors = this.registry.sectorsByPlanet('keplers-rest');
     const secured = sectors.filter((s) => (this.save.sectors[s.id]?.stars || 0) >= 1).length;
     const stars = sectors.reduce((sum, s) => sum + (this.save.sectors[s.id]?.stars || 0), 0);
@@ -203,8 +211,8 @@ class FootholdApp {
   }
 
   showScreen(name) {
-    if (this.currentScreen === 'orbit') this.orbitView.hide();
-    if (this.currentScreen === 'planet') this.planetView.hide();
+    if (this.currentScreen === 'orbit') this.orbitView?.hide();
+    if (this.currentScreen === 'planet') this.planetView?.hide();
     if (this.currentScreen === 'game' && name !== 'game' && this.session) {
       this.session.destroy();
       this.session = null;
@@ -212,7 +220,7 @@ class FootholdApp {
 
     const ids = ['title', 'orbit', 'planet', 'tech', 'game'];
     for (const id of ids) {
-      document.getElementById(`screen-${id}`).classList.toggle('hidden', id !== name);
+      getRequiredElement(`screen-${id}`).classList.toggle('hidden', id !== name);
     }
     document.body.classList.toggle('in-gameplay', name === 'game');
     this.currentScreen = name;
@@ -221,21 +229,21 @@ class FootholdApp {
       this._updateTitleSummary();
       this._drawTitleBackground();
     } else if (name === 'orbit') {
-      this.orbitView.show();
+      this.orbitView?.show();
     } else if (name === 'planet') {
-      this.planetView.show(this.activePlanetId);
+      this.planetView?.show(this.activePlanetId);
     } else if (name === 'tech') {
-      this.techView.show();
+      this.techView?.show();
     }
   }
 
   _drawTitleBackground() {
-    const c = document.getElementById('title-bg-canvas');
+    const c = getRequiredElement('title-bg-canvas', HTMLCanvasElement);
     const rect = c.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     c.width = Math.max(1, Math.floor(rect.width * dpr));
     c.height = Math.max(1, Math.floor(rect.height * dpr));
-    const ctx = c.getContext('2d');
+    const ctx = getRequiredContext(c);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const w = rect.width;
     const h = rect.height;
@@ -272,8 +280,13 @@ class GameSession {
   constructor(app, { sectorId, difficulty, modifiers }) {
     this.app = app;
     this.launchCfg = { sectorId, difficulty, modifiers };
-    this.sector = app.registry.sectors.get(sectorId);
-    this.planet = app.registry.planets.get(this.sector.planet);
+    if (!app.registry) throw new Error('Cannot start a sector before the registry is ready.');
+    const sector = app.registry.sectors.get(sectorId);
+    if (!sector) throw new Error(`Unknown sector: ${sectorId}`);
+    const planet = app.registry.planets.get(sector.planet);
+    if (!planet) throw new Error(`Unknown planet: ${sector.planet}`);
+    this.sector = sector;
+    this.planet = planet;
     this.paused = false;
     this._unsubs = [];
 
@@ -287,7 +300,7 @@ class GameSession {
       waitBetweenWaves: app.save.settings.waitBetweenWaves,
     });
 
-    this.canvas = document.getElementById('game-canvas');
+    this.canvas = getRequiredElement('game-canvas', HTMLCanvasElement);
     this.renderer = new Renderer(this.canvas);
     this.renderer.debug = DEBUG_MODE;
     this.renderer.setPreferences({
@@ -295,6 +308,17 @@ class GameSession {
       reducedMotion: app.save.settings.reducedMotion,
     });
 
+    /**
+     * @type {{
+     *   placingTower: TowerDefinition|null,
+     *   ghostTile: {x:number, y:number}|null,
+     *   selectedTower: TowerEntity|null,
+     *   selectedEnemy: EnemyEntity|null,
+     *   targetingAbility: AbilityDefinition|null,
+     *   abilityCursor: {x:number, y:number}|null,
+     *   keyboardCursor: {x:number, y:number}|null,
+     * }}
+     */
     this.uiState = {
       placingTower: null,
       ghostTile: null,
@@ -305,8 +329,8 @@ class GameSession {
       keyboardCursor: null,
     };
 
-    this.modalPause = document.getElementById('modal-pause');
-    this.modalEnd = document.getElementById('modal-end');
+    this.modalPause = getRequiredElement('modal-pause');
+    this.modalEnd = getRequiredElement('modal-end');
 
     this.hud = new HudController(this.world, {
       onCallWave: () => this._callWave(),
@@ -460,19 +484,19 @@ class GameSession {
       }
     };
 
-    document.getElementById('btn-resume').addEventListener('click', this._onResume);
-    document.getElementById('btn-restart').addEventListener('click', this._onRestart);
-    document.getElementById('btn-pause-settings').addEventListener('click', this._onPauseSettings);
-    document.getElementById('btn-quit-sector').addEventListener('click', this._onQuit);
-    document.getElementById('btn-end-next').addEventListener('click', this._onEndNext);
-    document.getElementById('btn-end-retry').addEventListener('click', this._onRestart);
-    document.getElementById('btn-end-map').addEventListener('click', this._onQuit);
+    getRequiredElement('btn-resume').addEventListener('click', this._onResume);
+    getRequiredElement('btn-restart').addEventListener('click', this._onRestart);
+    getRequiredElement('btn-pause-settings').addEventListener('click', this._onPauseSettings);
+    getRequiredElement('btn-quit-sector').addEventListener('click', this._onQuit);
+    getRequiredElement('btn-end-next').addEventListener('click', this._onEndNext);
+    getRequiredElement('btn-end-retry').addEventListener('click', this._onRestart);
+    getRequiredElement('btn-end-map').addEventListener('click', this._onQuit);
   }
 
   setPaused(paused, showModal = true) {
     this.paused = paused;
     this.loop.setPaused(paused);
-    document.getElementById('pause-sector-label').textContent = `${this.planet.name} — ${this.sector.name}`;
+    getRequiredElement('pause-sector-label').textContent = `${this.planet.name} — ${this.sector.name}`;
     this.modalPause.classList.toggle('hidden', !(paused && showModal));
   }
 
@@ -505,7 +529,7 @@ class GameSession {
     }
   }
 
-  _beginPlacingTower(def) {
+  _beginPlacingTower(def, _pointerEvent = null) {
     this.uiState.targetingAbility = null;
     this.uiState.selectedTower = null;
     this.uiState.selectedEnemy = null;
@@ -567,7 +591,7 @@ class GameSession {
     }
   }
 
-  _handleTap(wx, wy, pointerType) {
+  _handleTap(wx, wy, pointerType, _wasDrag = false) {
     if (this.paused || this.world.status !== 'playing') return;
 
     // 1. Orbital ability targeting
@@ -677,7 +701,7 @@ class GameSession {
       for (const e of this.world.enemies) e.alive = false;
       this.world.enemies.length = 0;
       this.world.waves.activeGroups = [];
-      if (this.world.waves.canCallEarly()) {
+      if (this.world.waves.canCallEarly(this.world)) {
         this.world.waves.callNextWave(this.world);
       }
     } else if (act === 'spawn') {
@@ -707,10 +731,10 @@ class GameSession {
     };
     this.app.persistSave();
 
-    document.getElementById('end-title').textContent = 'Sector Secured!';
-    document.getElementById('end-stars').textContent = '★'.repeat(res.stars) + '☆'.repeat(3 - res.stars);
-    document.getElementById('end-subtitle').textContent = `${this.sector.name} holds against the native threat.`;
-    document.getElementById('end-stats').innerHTML = `
+    getRequiredElement('end-title').textContent = 'Sector Secured!';
+    getRequiredElement('end-stars').textContent = '★'.repeat(res.stars) + '☆'.repeat(3 - res.stars);
+    getRequiredElement('end-subtitle').textContent = `${this.sector.name} holds against the native threat.`;
+    getRequiredElement('end-stats').innerHTML = `
       <div class="info-stat"><span>Integrity</span><strong>${res.integrityRemaining}/${res.integrityMax}</strong></div>
       <div class="info-stat"><span>Score</span><strong>${res.score}</strong></div>
       <div class="info-stat"><span>Research Data</span><strong>+${rdAward} RD</strong></div>
@@ -720,21 +744,21 @@ class GameSession {
     const sectors = this.app.registry.sectorsByPlanet(this.planet.id);
     const idx = sectors.findIndex((s) => s.id === this.sector.id);
     const hasNext = Boolean(sectors[idx + 1] && isSectorUnlocked(sectors[idx + 1], save));
-    document.getElementById('btn-end-next').classList.toggle('hidden', !hasNext);
+    getRequiredElement('btn-end-next').classList.toggle('hidden', !hasNext);
     this.modalEnd.classList.remove('hidden');
   }
 
   _onDefeat(res) {
     this.loop.setPaused(true);
     this.app.audio.play('defeat');
-    document.getElementById('end-title').textContent = 'Outpost Overrun';
-    document.getElementById('end-stars').textContent = '☆☆☆';
-    document.getElementById('end-subtitle').textContent = `Perimeter breached on Wave ${res.wave}. Adjust tower mix or invest Research Data.`;
-    document.getElementById('end-stats').innerHTML = `
+    getRequiredElement('end-title').textContent = 'Outpost Overrun';
+    getRequiredElement('end-stars').textContent = '☆☆☆';
+    getRequiredElement('end-subtitle').textContent = `Perimeter breached on Wave ${res.wave}. Adjust tower mix or invest Research Data.`;
+    getRequiredElement('end-stats').innerHTML = `
       <div class="info-stat"><span>Reached Wave</span><strong>${res.wave}/${this.world.waves.totalWaves}</strong></div>
       <div class="info-stat"><span>Kills</span><strong>${this.world.enemiesKilled}</strong></div>
     `;
-    document.getElementById('btn-end-next').classList.add('hidden');
+    getRequiredElement('btn-end-next').classList.add('hidden');
     this.modalEnd.classList.remove('hidden');
   }
 
@@ -748,13 +772,13 @@ class GameSession {
     for (const unsub of this._unsubs) unsub();
     this._unsubs.length = 0;
 
-    document.getElementById('btn-resume').removeEventListener('click', this._onResume);
-    document.getElementById('btn-restart').removeEventListener('click', this._onRestart);
-    document.getElementById('btn-pause-settings').removeEventListener('click', this._onPauseSettings);
-    document.getElementById('btn-quit-sector').removeEventListener('click', this._onQuit);
-    document.getElementById('btn-end-next').removeEventListener('click', this._onEndNext);
-    document.getElementById('btn-end-retry').removeEventListener('click', this._onRestart);
-    document.getElementById('btn-end-map').removeEventListener('click', this._onQuit);
+    if (this._onResume) getRequiredElement('btn-resume').removeEventListener('click', this._onResume);
+    if (this._onRestart) getRequiredElement('btn-restart').removeEventListener('click', this._onRestart);
+    if (this._onPauseSettings) getRequiredElement('btn-pause-settings').removeEventListener('click', this._onPauseSettings);
+    if (this._onQuit) getRequiredElement('btn-quit-sector').removeEventListener('click', this._onQuit);
+    if (this._onEndNext) getRequiredElement('btn-end-next').removeEventListener('click', this._onEndNext);
+    if (this._onRestart) getRequiredElement('btn-end-retry').removeEventListener('click', this._onRestart);
+    if (this._onQuit) getRequiredElement('btn-end-map').removeEventListener('click', this._onQuit);
 
     this.modalPause.classList.add('hidden');
     this.modalEnd.classList.add('hidden');

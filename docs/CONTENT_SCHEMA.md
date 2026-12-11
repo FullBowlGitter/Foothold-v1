@@ -39,6 +39,10 @@ Every registered definition is validated at boot by `js/game/validator.js`. Inva
 | `hooks` | `object` | No | `onSpawn`, `onUpdate`, `onDamaged`, `onDeath`, `onReachOutpost` |
 | `draw` | `function` | Yes | `draw(ctx, enemy, time)` in centred 40×40 tile coordinates |
 
+## Tech Node (`js/content/tech/index.js`)
+
+Requires unique `id`, `name`, `cost >= 0`, and `requires: string[]`. Optional `effects` values are finite numeric bonuses: keys ending in `Mult` or `Discount` multiply, keys ending in `Flat` add, and all other effect keys replace the default rate. Tower and ability definitions reference tech IDs through `unlock`; validation rejects unknown unlocks and the runtime enforces them in both UI and simulation.
+
 ## Sector (`js/content/planets/<planet>/sectors/<id>.js`)
 
 | Field | Type | Required | Notes |

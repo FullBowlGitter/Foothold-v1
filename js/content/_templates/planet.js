@@ -16,7 +16,7 @@ export default {
   hazards: [],
   orbit: { index: 5, distance: 0.92, angle: 1.2, size: 0.9, colour: '#64d9a3' },
   hazardDefs: {},
-  drawTerrain(ctx, grid, palette, rng) {
+  drawTerrain(_ctx, _grid, _palette, _rng) {
     // Optional custom terrain decorations drawn once into the static terrain layer.
   },
 };

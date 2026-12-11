@@ -8,6 +8,7 @@ export const techNodes = [
     category: 'Economy',
     cost: 20,
     requires: [],
+    effects: { startingCreditsFlat: 35 },
     description: '+35 starting credits at the beginning of every sector.',
   },
   {
@@ -24,6 +25,7 @@ export const techNodes = [
     category: 'Combat',
     cost: 35,
     requires: [],
+    effects: { kineticExplosiveDamageMult: 1.1 },
     description: '+10% base damage for Kinetic and Explosive towers.',
   },
   {
@@ -32,7 +34,8 @@ export const techNodes = [
     category: 'Economy',
     cost: 30,
     requires: ['colony-logistics'],
-    description: 'Increases tower sell refund from 75% to 85%.',
+    effects: { sellRefundRate: 0.85 },
+    description: 'Increases tower sell refund from 75% to 85%.'
   },
   {
     id: 'supply-drop-unlock',
@@ -64,7 +67,8 @@ export const techNodes = [
     category: 'Combat',
     cost: 40,
     requires: ['kinetic-overclock'],
-    description: '+15% range for Energy and Cryo towers.',
+    effects: { energyCryoRangeMult: 1.15 },
+    description: '+15% range for Energy and Cryo towers.'
   },
   {
     id: 'tier3-mastery',
@@ -72,7 +76,8 @@ export const techNodes = [
     category: 'Combat',
     cost: 50,
     requires: ['kinetic-overclock', 'salvage-protocols'],
-    description: 'Reduces Tier 3 branching upgrade costs by 15%.',
+    effects: { tier3Discount: 0.85 },
+    description: 'Reduces Tier 3 branching upgrade costs by 15%.'
   },
   {
     id: 'cinder-transit',

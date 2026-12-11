@@ -1,0 +1,32 @@
+# System, editor, and repository-agent files
+.DS_Store
+.vscode/
+.github/
+
+# Development dependencies and build output
+node_modules/
+dist/
+
+# Tests and browser tooling
+/tests/
+/scripts/
+playwright-report/
+test-results/
+
+# Local development tool configuration
+package.json
+package-lock.json
+eslint.config.mjs
+jsconfig.json
+.stylelintrc.json
+.htmlvalidate.json
+playwright.config.mjs
+
+# Private project planning and audit documents
+00_projectDocs/
+/audits/
+
+# Environment and log files
+.env
+*.log
+!important.log

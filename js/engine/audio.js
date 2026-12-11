@@ -108,15 +108,17 @@ export class AudioEngine {
   }
 
   _tone(f0, f1, dur, type, vol, start) {
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(f0, start);
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), start + dur);
     gain.gain.setValueAtTime(vol, start);
     gain.gain.exponentialRampToValueAtTime(0.0008, start + dur);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
     osc.start(start);
     osc.stop(start + dur + 0.01);
   }

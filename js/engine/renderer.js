@@ -3,6 +3,7 @@
 // Uses DPR capped at 2 and cached offscreen glow sprites for 60 FPS on iPhone/iPad.
 
 import { RNG } from './rng.js';
+import { getRequiredContext } from './dom.js';
 
 export const DAMAGE_COLORS = {
   kinetic: '#e2e8f0',
@@ -101,14 +102,14 @@ export function drawDamageShape(ctx, type, x, y, r, color) {
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = getRequiredContext(canvas);
     this.dpr = 1;
     this.viewW = 640;
     this.viewH = 360;
 
     // Layer 1: Pre-rendered static terrain
     this.terrainCanvas = document.createElement('canvas');
-    this.terrainCtx = this.terrainCanvas.getContext('2d');
+    this.terrainCtx = getRequiredContext(this.terrainCanvas);
     this._terrainDirty = true;
 
     // Cached offscreen glow sprites keyed by `${color}:${bucketRadius}`
@@ -242,7 +243,7 @@ export class Renderer {
     sprite = document.createElement('canvas');
     sprite.width = size;
     sprite.height = size;
-    const gctx = sprite.getContext('2d');
+    const gctx = getRequiredContext(sprite);
     const grad = gctx.createRadialGradient(bucket, bucket, 1, bucket, bucket, bucket);
     grad.addColorStop(0, color);
     grad.addColorStop(0.35, color + '88');
@@ -741,7 +742,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _renderDebug(ctx, world, ox, oy, ts, frameMs) {
+  _renderDebug(ctx, world, ox, oy, ts, _frameMs) {
     ctx.save();
     // Draw exact waypoint lines and nodes
     for (const route of world.routes.values()) {

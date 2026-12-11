@@ -26,12 +26,16 @@ export class WaveManager {
     return this.waves[this.currentWaveIndex + 1] || null;
   }
 
-  canCallEarly() {
-    return (this.state === 'prep' || this.state === 'clearing') && this.currentWaveIndex + 1 < this.totalWaves;
+  /** @param {{getAliveEnemyCount: () => number}|null} [world] */
+  canCallEarly(world = null) {
+    const canAdvanceState = this.state === 'prep'
+      || (this.state === 'clearing' && world && world.getAliveEnemyCount() === 0);
+    return canAdvanceState && this.currentWaveIndex + 1 < this.totalWaves;
   }
 
-  getEarlyBonus() {
-    if (!this.canCallEarly()) return 0;
+  /** @param {{getAliveEnemyCount: () => number}|null} [world] */
+  getEarlyBonus(world = null) {
+    if (!this.canCallEarly(world)) return 0;
     if (this.waitBetweenWaves || this.currentWaveIndex < 0) {
       return this.currentWaveIndex < 0 ? 0 : Math.round(5 * this.earlyBonusRate * 2);
     }
@@ -39,14 +43,40 @@ export class WaveManager {
   }
 
   callNextWave(world) {
-    if (!this.canCallEarly()) return 0;
-    const bonus = this.getEarlyBonus();
+    if (!this.canCallEarly(world)) return 0;
+    const bonus = this.getEarlyBonus(world);
+    if (this.state === 'clearing') {
+      this._finishCurrentWave(world);
+    }
     if (bonus > 0) {
       world.economy.addCredits(bonus);
       world.emit('credits:changed', { credits: world.economy.credits, delta: bonus });
     }
     this._startNextWave(world);
     return bonus;
+  }
+
+  _finishCurrentWave(world) {
+    if (this.state !== 'clearing') return;
+
+    if (this.currentWaveIndex + 1 >= this.totalWaves) {
+      this.state = 'complete';
+    } else {
+      this.state = 'prep';
+      const nextDef = this.waves[this.currentWaveIndex + 1];
+      this.countdown = nextDef?.delay ?? 16;
+    }
+
+    const clearBonus = 15 + (this.currentWaveIndex + 1) * 5;
+    const outpostIncome = world.outposts.reduce((sum, op) => sum + (op.integrity > 0 ? op.incomeBonus : 0), 0);
+    const totalBonus = clearBonus + outpostIncome;
+    world.economy.addCredits(totalBonus);
+    world.emit('credits:changed', { credits: world.economy.credits, delta: totalBonus });
+    world.emit('wave:cleared', {
+      waveIndex: this.currentWaveIndex,
+      waveNumber: this.currentWaveIndex + 1,
+      bonus: totalBonus,
+    });
   }
 
   _startNextWave(world) {
@@ -115,25 +145,7 @@ export class WaveManager {
     if (this.state === 'clearing') {
       const aliveCount = world.getAliveEnemyCount();
       if (aliveCount === 0) {
-        // Wave cleared!
-        const clearBonus = 15 + (this.currentWaveIndex + 1) * 5;
-        const outpostIncome = world.outposts.reduce((sum, op) => sum + (op.integrity > 0 ? op.incomeBonus : 0), 0);
-        const totalBonus = clearBonus + outpostIncome;
-        world.economy.addCredits(totalBonus);
-        world.emit('credits:changed', { credits: world.economy.credits, delta: totalBonus });
-        world.emit('wave:cleared', {
-          waveIndex: this.currentWaveIndex,
-          waveNumber: this.currentWaveIndex + 1,
-          bonus: totalBonus,
-        });
-
-        if (this.currentWaveIndex + 1 >= this.totalWaves) {
-          this.state = 'complete';
-        } else {
-          this.state = 'prep';
-          const nextDef = this.waves[this.currentWaveIndex + 1];
-          this.countdown = nextDef?.delay ?? 16;
-        }
+        this._finishCurrentWave(world);
       }
     }
   }

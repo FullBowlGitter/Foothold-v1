@@ -2,6 +2,7 @@
 // Status effect definitions & stacking rules (Section 4.6):
 // slow: strongest wins | burn: refreshes | corrode: stacks to cap | stun: refreshes (bosses shorten) | reveal: refreshes
 
+/** @param {Map<string, object>|null} [statusRegistry] */
 export function applyStatus(target, statusId, opts = {}, statusRegistry = null) {
   if (!target || !target.alive) return false;
   const def = statusRegistry ? statusRegistry.get(statusId) : null;

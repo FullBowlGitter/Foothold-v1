@@ -1,6 +1,7 @@
 // js/ui/infopanel.js
 // Inspector bottom-sheet / side panel for selected towers (stats, targeting, Tier 2/3 upgrades, sell) and enemies.
 
+import { getRequiredElement } from '../engine/dom.js';
 const TARGET_MODES = [
   { id: 'first', label: 'First' },
   { id: 'last', label: 'Last' },
@@ -13,7 +14,7 @@ export class InfoPanel {
   constructor(world, callbacks) {
     this.world = world;
     this.cb = callbacks;
-    this.el = document.getElementById('info-panel');
+    this.el = getRequiredElement('info-panel');
     this.mode = null; // 'tower' | 'enemy' | null
     this.target = null;
 
@@ -98,7 +99,7 @@ export class InfoPanel {
       `;
     }
 
-    let upgradeHtml = '';
+    let upgradeHtml;
     if (upgrades.length > 0) {
       upgradeHtml = `
         <div class="info-section-label">${t.tier === 2 ? 'Choose Tier 3 Specialisation (Permanent)' : 'Upgrade'}</div>

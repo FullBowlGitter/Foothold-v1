@@ -1,8 +1,48 @@
 // js/engine/storage.js
 // Namespaced, versioned persistence under localStorage key `foothold.save`.
 
+import { isSafeContentId } from './content-id.js';
+
 export const SAVE_KEY = 'foothold.save';
 export const CURRENT_SCHEMA_VERSION = 1;
+
+const VALID_DIFFICULTIES = new Set(['settler', 'pioneer', 'veteran']);
+
+function finiteNonnegativeInteger(value) {
+  const numeric = (typeof value === 'number' || typeof value === 'string') ? Number(value) : NaN;
+  return Number.isFinite(numeric) ? Math.max(0, Math.floor(numeric)) : 0;
+}
+
+function sanitizeSectors(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+
+  const clean = {};
+  for (const [sectorId, record] of Object.entries(value)) {
+    if (!isSafeContentId(sectorId) || !record || typeof record !== 'object' || Array.isArray(record)) continue;
+    clean[sectorId] = {
+      stars: Math.min(3, finiteNonnegativeInteger(record.stars)),
+      bestScore: finiteNonnegativeInteger(record.bestScore),
+      bestDifficulty: VALID_DIFFICULTIES.has(record.bestDifficulty) ? record.bestDifficulty : 'pioneer',
+    };
+  }
+  return clean;
+}
+
+function sanitizeSettings(value) {
+  const defaults = createDefaultSave().settings;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
+
+  return {
+    waitBetweenWaves: typeof value.waitBetweenWaves === 'boolean'
+      ? value.waitBetweenWaves
+      : defaults.waitBetweenWaves,
+    colorblind: typeof value.colorblind === 'boolean' ? value.colorblind : defaults.colorblind,
+    reducedMotion: typeof value.reducedMotion === 'boolean' ? value.reducedMotion : defaults.reducedMotion,
+    largeText: typeof value.largeText === 'boolean' ? value.largeText : defaults.largeText,
+    sound: typeof value.sound === 'boolean' ? value.sound : defaults.sound,
+    difficulty: VALID_DIFFICULTIES.has(value.difficulty) ? value.difficulty : defaults.difficulty,
+  };
+}
 
 export function createDefaultSave() {
   return {
@@ -56,16 +96,14 @@ export function migrateSave(raw) {
     ver = data.version;
   }
 
-  const defaults = createDefaultSave();
   return {
     version: CURRENT_SCHEMA_VERSION,
-    researchData: Math.max(0, Math.floor(Number(data.researchData) || 0)),
-    unlockedTech: Array.isArray(data.unlockedTech) ? [...new Set(data.unlockedTech.map(String))] : [],
-    sectors: data.sectors && typeof data.sectors === 'object' ? { ...data.sectors } : {},
-    settings: {
-      ...defaults.settings,
-      ...(data.settings && typeof data.settings === 'object' ? data.settings : {}),
-    },
+    researchData: finiteNonnegativeInteger(data.researchData),
+    unlockedTech: Array.isArray(data.unlockedTech)
+      ? [...new Set(data.unlockedTech.filter(isSafeContentId))]
+      : [],
+    sectors: sanitizeSectors(data.sectors),
+    settings: sanitizeSettings(data.settings),
   };
 }
 

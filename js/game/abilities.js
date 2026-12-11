@@ -1,6 +1,8 @@
 // js/game/abilities.js
 // Orbital abilities unlocked through the tech tree. Data + hook pattern.
 
+import { isDefinitionUnlocked } from './unlocks.js';
+
 export class AbilityManager {
   constructor(registry, unlockedTechIds = []) {
     this.unlocked = [];
@@ -8,7 +10,7 @@ export class AbilityManager {
     const techSet = new Set(unlockedTechIds);
 
     for (const ab of registry.abilities.values()) {
-      if (ab.unlock === 'start' || techSet.has(ab.unlock)) {
+      if (isDefinitionUnlocked(ab, techSet)) {
         this.unlocked.push(ab);
         this.cooldowns.set(ab.id, 0);
       }

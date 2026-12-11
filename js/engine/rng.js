@@ -15,6 +15,7 @@ export function hashSeed(input) {
 }
 
 export class RNG {
+  /** @param {number|string} [seed] */
   constructor(seed = 1337) {
     this.seed = hashSeed(seed);
     this._state = this.seed || 1;

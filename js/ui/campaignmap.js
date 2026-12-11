@@ -1,6 +1,14 @@
 // js/ui/campaignmap.js
 // M3 Campaign Layer: Orbit View (5 planets) and Planet Map (sector nodes, stars, difficulty, 3-star modifiers).
 
+import { getRequiredContext, getRequiredElement } from '../engine/dom.js';
+function appendStatChip(container, text) {
+  const chip = document.createElement('span');
+  chip.className = 'stat-chip';
+  chip.textContent = text;
+  container.appendChild(chip);
+}
+
 export function isSectorUnlocked(sector, save) {
   if (!sector.requires || sector.requires.length === 0) return true;
   return sector.requires.every((reqId) => (save.sectors[reqId]?.stars || 0) >= 1);
@@ -11,13 +19,16 @@ export class OrbitView {
     this.registry = registry;
     this.getSave = getSave;
     this.cb = callbacks;
-    this.canvas = document.getElementById('orbit-canvas');
-    this.ctx = this.canvas.getContext('2d');
-    this.elRd = document.getElementById('orbit-rd-count');
-    this.elName = document.getElementById('orbit-planet-name');
-    this.elBlurb = document.getElementById('orbit-planet-blurb');
-    this.elStats = document.getElementById('orbit-planet-stats');
-    this.btnLand = document.getElementById('btn-orbit-land');
+    this.canvas = getRequiredElement('orbit-canvas', HTMLCanvasElement);
+    this.ctx = getRequiredContext(this.canvas);
+    this.w = 1;
+    this.h = 1;
+    this.dpr = 1;
+    this.elRd = getRequiredElement('orbit-rd-count');
+    this.elName = getRequiredElement('orbit-planet-name');
+    this.elBlurb = getRequiredElement('orbit-planet-blurb');
+    this.elStats = getRequiredElement('orbit-planet-stats');
+    this.btnLand = getRequiredElement('btn-orbit-land', HTMLButtonElement);
 
     this.selectedPlanet = registry.planets.get('keplers-rest') || registry.manifest.planets[0];
     this._nodeHits = [];
@@ -71,10 +82,13 @@ export class OrbitView {
 
     this.elName.textContent = p.name;
     this.elBlurb.textContent = p.blurb;
-    this.elStats.innerHTML = p.comingSoon
-      ? `<span class="stat-chip">Status: Orbital Survey Pending</span>`
-      : `<span class="stat-chip">Sectors: ${secured}/${sectors.length}</span>
-         <span class="stat-chip">Stars: ${totalStars}/${sectors.length * 3} ★</span>`;
+    this.elStats.replaceChildren();
+    if (p.comingSoon) {
+      appendStatChip(this.elStats, 'Status: Orbital Survey Pending');
+    } else {
+      appendStatChip(this.elStats, `Sectors: ${secured}/${sectors.length}`);
+      appendStatChip(this.elStats, `Stars: ${totalStars}/${sectors.length * 3} ★`);
+    }
 
     this.btnLand.disabled = Boolean(p.comingSoon);
     this.btnLand.textContent = p.comingSoon ? 'Coming in M4 / M5' : `Open ${p.name} Map`;
@@ -183,18 +197,21 @@ export class PlanetMapView {
     this.getSave = getSave;
     this.cb = callbacks;
 
-    this.canvas = document.getElementById('planet-canvas');
-    this.ctx = this.canvas.getContext('2d');
-    this.elHeader = document.getElementById('planet-header-name');
-    this.elRd = document.getElementById('planet-rd-count');
-    this.elName = document.getElementById('briefing-name');
-    this.elStars = document.getElementById('briefing-stars');
-    this.elDesc = document.getElementById('briefing-desc');
-    this.elMeta = document.getElementById('briefing-meta');
-    this.elDiffPicker = document.getElementById('difficulty-picker');
-    this.elModGroup = document.getElementById('modifiers-group');
-    this.elModList = document.getElementById('modifiers-list');
-    this.btnLaunch = document.getElementById('btn-launch-sector');
+    this.canvas = getRequiredElement('planet-canvas', HTMLCanvasElement);
+    this.ctx = getRequiredContext(this.canvas);
+    this.w = 1;
+    this.h = 1;
+    this.dpr = 1;
+    this.elHeader = getRequiredElement('planet-header-name');
+    this.elRd = getRequiredElement('planet-rd-count');
+    this.elName = getRequiredElement('briefing-name');
+    this.elStars = getRequiredElement('briefing-stars');
+    this.elDesc = getRequiredElement('briefing-desc');
+    this.elMeta = getRequiredElement('briefing-meta');
+    this.elDiffPicker = getRequiredElement('difficulty-picker');
+    this.elModGroup = getRequiredElement('modifiers-group');
+    this.elModList = getRequiredElement('modifiers-list');
+    this.btnLaunch = getRequiredElement('btn-launch-sector', HTMLButtonElement);
 
     this.planet = null;
     this.sectors = [];
@@ -208,9 +225,13 @@ export class PlanetMapView {
 
     this.canvas.addEventListener('pointerdown', this._onClickCanvas);
     this.elDiffPicker.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-diff]');
-      if (!btn) return;
-      this.selectedDifficulty = btn.dataset.diff;
+      if (!(e.target instanceof Element)) return;
+      const btn = /** @type {HTMLButtonElement|null} */ (
+        e.target.closest('button[data-diff]')
+      );
+      const difficulty = btn?.dataset.diff;
+      if (!difficulty) return;
+      this.selectedDifficulty = difficulty;
       this.cb.onDifficultyChange?.(this.selectedDifficulty);
       this._syncDifficultyButtons();
     });
@@ -250,7 +271,10 @@ export class PlanetMapView {
   }
 
   _syncDifficultyButtons() {
-    for (const btn of this.elDiffPicker.querySelectorAll('.seg-btn')) {
+    const buttons = /** @type {NodeListOf<HTMLButtonElement>} */ (
+      this.elDiffPicker.querySelectorAll('.seg-btn')
+    );
+    for (const btn of buttons) {
       btn.classList.toggle('active', btn.dataset.diff === this.selectedDifficulty);
     }
   }
@@ -269,13 +293,12 @@ export class PlanetMapView {
       ? s.description
       : `Locked — secure ${s.requires.map((r) => this.registry.sectors.get(r)?.name || r).join(' & ')} first.`;
 
-    this.elMeta.innerHTML = `
-      <span class="stat-chip">${s.waves.length} Waves</span>
-      <span class="stat-chip">${s.startingCredits} CR</span>
-      <span class="stat-chip">+${s.researchReward || 20} RD</span>
-      ${s.hazards?.length ? `<span class="stat-chip">Hazard: ${s.hazards.join(', ')}</span>` : ''}
-      ${record?.bestScore ? `<span class="stat-chip">Best: ${record.bestScore}</span>` : ''}
-    `;
+    this.elMeta.replaceChildren();
+    appendStatChip(this.elMeta, `${s.waves.length} Waves`);
+    appendStatChip(this.elMeta, `${s.startingCredits} CR`);
+    appendStatChip(this.elMeta, `+${s.researchReward || 20} RD`);
+    if (s.hazards?.length) appendStatChip(this.elMeta, `Hazard: ${s.hazards.join(', ')}`);
+    if (record?.bestScore > 0) appendStatChip(this.elMeta, `Best: ${record.bestScore}`);
 
     // 3-star replay modifiers
     if (stars >= 3) {

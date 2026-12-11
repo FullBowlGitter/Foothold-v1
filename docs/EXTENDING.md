@@ -79,5 +79,5 @@ towers: [pulseTurret, arcCoil, mortarBattery, cryoEmitter, flakArray, fabricator
 
 - **Status:** Add an entry to `js/content/statuses/index.js` (template in `_templates/status.js`).
 - **Orbital Ability:** Add an object with `cooldown`, `targeting` (`'point'` or `'instant'`), `unlock`, and `hooks.onActivate(ability, targetPos, api)` to `js/content/abilities/index.js`.
-- **Tech Node:** Add an object to `js/content/tech/index.js` (template in `_templates/tech.js`).
+- **Tech Node:** Add an object to `js/content/tech/index.js` (template in `_templates/tech.js`). Put gameplay bonuses in its `effects` object; numeric `*Mult`/`*Discount` values multiply, `*Flat` values add, and other rates replace their default value. Tower and ability `unlock` fields are enforced by both the UI and simulation.
 - **Sector Modifier:** Add an entry with an `effects` object to `js/content/modifiers/index.js`.

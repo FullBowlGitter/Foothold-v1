@@ -13,6 +13,7 @@ import { WaveManager } from './waves.js';
 import { EconomyManager } from './economy.js';
 import { AbilityManager } from './abilities.js';
 import { HazardManager } from './hazards.js';
+import { isDefinitionUnlocked } from './unlocks.js';
 
 export const DIFFICULTIES = {
   settler: { label: 'Settler', hpMult: 0.8, creditsMult: 1.25, rdMult: 0.85 },
@@ -27,9 +28,9 @@ export class World {
     registry,
     difficulty = 'pioneer',
     modifiers = [],
-    unlockedTech = [],
+    unlockedTech = /** @type {string[]} */ ([]),
     waitBetweenWaves = false,
-    seed = null,
+    seed = /** @type {number|string|null} */ (null),
     bus = null,
   }) {
     resetEntityIds();
@@ -44,14 +45,28 @@ export class World {
     this.modifiers = modifiers.map((id) => registry.modifiers.get(id)).filter(Boolean);
     this.unlockedTech = new Set(unlockedTech);
 
-    // Aggregate tech bonuses
+    /** @type {Record<string, number>} */
     this.techBonuses = {
-      startingCreditsFlat: this.unlockedTech.has('colony-logistics') ? 35 : 0,
-      sellRefundRate: this.unlockedTech.has('salvage-protocols') ? 0.85 : 0.75,
-      kineticExplosiveDamageMult: this.unlockedTech.has('kinetic-overclock') ? 1.1 : 1.0,
-      energyCryoRangeMult: this.unlockedTech.has('cryo-capacitors') ? 1.15 : 1.0,
-      tier3Discount: this.unlockedTech.has('tier3-mastery') ? 0.85 : 1.0,
+      startingCreditsFlat: 0,
+      sellRefundRate: 0.75,
+      kineticExplosiveDamageMult: 1,
+      energyCryoRangeMult: 1,
+      tier3Discount: 1,
     };
+    for (const techId of this.unlockedTech) {
+      const effects = registry.tech.get(techId)?.effects;
+      if (!effects) continue;
+      for (const [key, value] of Object.entries(effects)) {
+        if (!Number.isFinite(value)) continue;
+        if (key.endsWith('Mult') || key.endsWith('Discount')) {
+          this.techBonuses[key] = (this.techBonuses[key] ?? 1) * value;
+        } else if (key.endsWith('Flat')) {
+          this.techBonuses[key] = (this.techBonuses[key] ?? 0) + value;
+        } else {
+          this.techBonuses[key] = value;
+        }
+      }
+    }
 
     // Aggregate sector modifier effects
     let modHpMult = 1;
@@ -174,8 +189,13 @@ export class World {
     return false;
   }
 
+  isTowerUnlocked(defOrId) {
+    const def = typeof defOrId === 'string' ? this.registry.towers.get(defOrId) : defOrId;
+    return Boolean(def) && isDefinitionUnlocked(def, this.unlockedTech);
+  }
+
   canPlaceTower(def, gx, gy) {
-    if (!def || !this.economy.canAfford(def.cost)) return false;
+    if (!def || !this.isTowerUnlocked(def) || !this.economy.canAfford(def.cost)) return false;
     const [w, h] = def.size || [1, 1];
     if (gx < 0 || gy < 0 || gx + w > this.cols || gy + h > this.rows) return false;
     for (let dy = 0; dy < h; dy++) {
@@ -508,9 +528,12 @@ export class World {
       const e = this.enemies[i];
       if (!e.alive) continue;
       tickStatuses(e, dt, this._api);
+      if (!e.alive) continue;
       for (const traitName of e.traits) {
         traitBehaviours[traitName]?.onUpdate?.(e, dt, this._api);
+        if (!e.alive) break;
       }
+      if (!e.alive) continue;
       e.def.hooks?.onUpdate?.(e, dt, this._api);
     }
 

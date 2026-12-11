@@ -32,7 +32,7 @@ export default {
   hooks: {
     // Optional hooks: onShoot(tower, target, api), onHit(tower, target, api, dmg), onUpdate(tower, dt, api), onUpgrade(tower, upgrade, api)
   },
-  draw(ctx, tower, time) {
+  draw(ctx, _tower, _time) {
     // Context is already centred on the tower in a 40x40 logical tile box.
     ctx.fillStyle = '#1b2c36';
     ctx.strokeStyle = '#9be564';

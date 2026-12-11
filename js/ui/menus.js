@@ -3,18 +3,19 @@
 
 import { createDefaultSave, exportSaveString, importSaveString } from '../engine/storage.js';
 
+import { getRequiredElement } from '../engine/dom.js';
 export class TechTreeView {
   constructor(registry, getSave, callbacks) {
     this.registry = registry;
     this.getSave = getSave;
     this.cb = callbacks;
 
-    this.elGrid = document.getElementById('tech-grid');
-    this.elRd = document.getElementById('tech-rd-count');
-    this.elName = document.getElementById('tech-node-name');
-    this.elDesc = document.getElementById('tech-node-desc');
-    this.elMeta = document.getElementById('tech-node-meta');
-    this.btnBuy = document.getElementById('btn-tech-buy');
+    this.elGrid = getRequiredElement('tech-grid');
+    this.elRd = getRequiredElement('tech-rd-count');
+    this.elName = getRequiredElement('tech-node-name');
+    this.elDesc = getRequiredElement('tech-node-desc');
+    this.elMeta = getRequiredElement('tech-node-meta');
+    this.btnBuy = getRequiredElement('btn-tech-buy', HTMLButtonElement);
 
     this.selected = registry.manifest.tech[0] || null;
     this.btnBuy.addEventListener('click', () => {
@@ -96,16 +97,16 @@ export class SettingsModal {
     this.getSave = getSave;
     this.cb = callbacks;
 
-    this.el = document.getElementById('modal-settings');
-    this.chkWait = document.getElementById('set-wait-waves');
-    this.chkColorblind = document.getElementById('set-colorblind');
-    this.chkReduced = document.getElementById('set-reduced-motion');
-    this.chkLargeText = document.getElementById('set-large-text');
-    this.chkSound = document.getElementById('set-sound');
-    this.txtIo = document.getElementById('save-io-text');
-    this.elMsg = document.getElementById('save-io-msg');
+    this.el = getRequiredElement('modal-settings');
+    this.chkWait = getRequiredElement('set-wait-waves', HTMLInputElement);
+    this.chkColorblind = getRequiredElement('set-colorblind', HTMLInputElement);
+    this.chkReduced = getRequiredElement('set-reduced-motion', HTMLInputElement);
+    this.chkLargeText = getRequiredElement('set-large-text', HTMLInputElement);
+    this.chkSound = getRequiredElement('set-sound', HTMLInputElement);
+    this.txtIo = getRequiredElement('save-io-text', HTMLTextAreaElement);
+    this.elMsg = getRequiredElement('save-io-msg');
 
-    document.getElementById('btn-settings-close').addEventListener('click', () => this.close());
+    getRequiredElement('btn-settings-close').addEventListener('click', () => this.close());
 
     const bindSetting = (el, key) => {
       el.addEventListener('change', () => {
@@ -118,7 +119,7 @@ export class SettingsModal {
     bindSetting(this.chkLargeText, 'largeText');
     bindSetting(this.chkSound, 'sound');
 
-    document.getElementById('btn-export-save').addEventListener('click', () => {
+    getRequiredElement('btn-export-save').addEventListener('click', () => {
       const str = exportSaveString(this.getSave());
       this.txtIo.value = str;
       this.txtIo.select();
@@ -126,7 +127,7 @@ export class SettingsModal {
       this.elMsg.textContent = 'Save exported to box (and copied if permitted).';
     });
 
-    document.getElementById('btn-import-save').addEventListener('click', () => {
+    getRequiredElement('btn-import-save').addEventListener('click', () => {
       try {
         const imported = importSaveString(this.txtIo.value);
         this.cb.onReplaceSave(imported);
@@ -137,7 +138,7 @@ export class SettingsModal {
       }
     });
 
-    document.getElementById('btn-reset-save').addEventListener('click', () => {
+    getRequiredElement('btn-reset-save').addEventListener('click', () => {
       if (this._confirmReset) {
         this._confirmReset = false;
         this.cb.onReplaceSave(createDefaultSave());

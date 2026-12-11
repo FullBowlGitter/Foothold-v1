@@ -1,33 +1,37 @@
 // js/ui/hud.js
 // Gameplay HUD subscribing to EventBus events. Never mutates simulation directly.
 
+import { getRequiredElement } from '../engine/dom.js';
 export class HudController {
   constructor(world, callbacks) {
     this.world = world;
     this.cb = callbacks;
     this._unsubs = [];
-    this._toastTimer = null;
+    /** @type {number|undefined} */
+    this._toastTimer = undefined;
 
-    this.elCredits = document.getElementById('hud-credits');
-    this.elIntegrity = document.getElementById('hud-integrity');
+    this.elCredits = getRequiredElement('hud-credits');
+    this.elIntegrity = getRequiredElement('hud-integrity');
     this.elIntegrityPill = this.elIntegrity.closest('.hud-pill');
-    this.elWave = document.getElementById('hud-wave');
-    this.btnCallWave = document.getElementById('btn-call-wave');
-    this.elCallWaveText = document.getElementById('call-wave-text');
-    this.elWavePreview = document.getElementById('wave-preview-icons');
-    this.btnSpeed = document.getElementById('btn-speed');
-    this.btnMute = document.getElementById('btn-mute');
-    this.btnPause = document.getElementById('btn-pause');
-    this.elAbilities = document.getElementById('abilities-bar');
-    this.elToast = document.getElementById('game-toast');
-    this.elDebug = document.getElementById('debug-panel');
-    this.elDebugMetrics = document.getElementById('debug-metrics');
+    if (!this.elIntegrityPill) throw new Error('HUD integrity pill is required.');
+    this.elWave = getRequiredElement('hud-wave');
+    this.btnCallWave = getRequiredElement('btn-call-wave', HTMLButtonElement);
+    this.elCallWaveText = getRequiredElement('call-wave-text');
+    this.elWavePreview = getRequiredElement('wave-preview-icons');
+    this.btnSpeed = getRequiredElement('btn-speed', HTMLButtonElement);
+    this.btnMute = getRequiredElement('btn-mute', HTMLButtonElement);
+    this.btnPause = getRequiredElement('btn-pause', HTMLButtonElement);
+    this.elAbilities = getRequiredElement('abilities-bar');
+    this.elToast = getRequiredElement('game-toast');
+    this.elDebug = getRequiredElement('debug-panel');
+    this.elDebugMetrics = getRequiredElement('debug-metrics');
 
     this._onCallWave = () => this.cb.onCallWave();
     this._onSpeed = () => this.cb.onCycleSpeed();
     this._onMute = () => this.cb.onToggleMute();
     this._onPause = () => this.cb.onTogglePause();
     this._onDebugClick = (e) => {
+      if (!(e.target instanceof Element)) return;
       const btn = e.target.closest('button[data-dbg]');
       if (!btn) return;
       this.cb.onDebugAction?.(btn.dataset.dbg, btn);
@@ -90,11 +94,11 @@ export class HudController {
 
   updateDynamic(targetingAbilityId, debugVisible, frameMs) {
     const wm = this.world.waves;
-    const canCall = wm.canCallEarly();
+    const canCall = wm.canCallEarly(this.world);
     this.btnCallWave.disabled = !canCall;
 
     if (canCall) {
-      const bonus = wm.getEarlyBonus();
+      const bonus = wm.getEarlyBonus(this.world);
       if (wm.currentWaveIndex < 0) {
         const sec = Math.ceil(wm.countdown);
         this.elCallWaveText.textContent = wm.waitBetweenWaves ? 'Start Wave 1' : `Start (${sec}s)`;
@@ -116,7 +120,10 @@ export class HudController {
     }
 
     // Update ability cooldown badges
-    for (const btn of this.elAbilities.querySelectorAll('.ability-btn')) {
+    const abilityButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (
+      this.elAbilities.querySelectorAll('.ability-btn')
+    );
+    for (const btn of abilityButtons) {
       const id = btn.dataset.ability;
       const cd = this.world.abilities.getCooldown(id);
       const ready = cd <= 0;

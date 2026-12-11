@@ -7,5 +7,6 @@ export default {
   category: 'Combat',                     // Economy | Combat | Orbital | Navigation
   cost: 30,                               // Cost in Research Data
   requires: [],                           // Array of prerequisite tech node ids
+  effects: {},                            // Optional numeric bonuses aggregated by World
   description: 'Describes the persistent campaign bonus unlocked.',
 };

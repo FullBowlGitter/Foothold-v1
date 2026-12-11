@@ -66,8 +66,8 @@
   grid-template-columns: minmax(0, 1fr) 96px;
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
-  padding-left: var(--safe-left);
-  padding-right: var(--safe-right);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .canvas-wrap {
@@ -93,7 +93,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) 8px;
+  padding: 8px 8px calc(8px + var(--safe-bottom));
   background: var(--bg-panel);
   border-left: 1px solid var(--border);
   overflow-y: auto;
@@ -406,7 +406,7 @@
   }
   .build-palette {
     width: 68px;
-    padding: 4px calc(4px + var(--safe-right)) calc(4px + var(--safe-bottom)) 4px;
+    padding: 4px 4px calc(4px + var(--safe-bottom));
   }
   .tower-card {
     min-height: 54px;

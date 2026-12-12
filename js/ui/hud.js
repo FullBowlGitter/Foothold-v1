@@ -19,6 +19,7 @@ export class HudController {
     this.elCallWaveText = getRequiredElement('call-wave-text');
     this.elWavePreview = getRequiredElement('wave-preview-icons');
     this.elWaveTimeline = getRequiredElement('hud-wave-timeline');
+    this.elWaveComposition = getRequiredElement('hud-wave-composition');
     this.btnSpeed = getRequiredElement('btn-speed', HTMLButtonElement);
     this.btnMute = getRequiredElement('btn-mute', HTMLButtonElement);
     this.btnPause = getRequiredElement('btn-pause', HTMLButtonElement);
@@ -79,7 +80,8 @@ export class HudController {
   }
 
   syncMute(muted) {
-    this.btnMute.textContent = muted ? '🔇' : '🔊';
+    this.btnMute.textContent = muted ? 'MUTE' : 'SND';
+    this.btnMute.setAttribute('aria-pressed', String(muted));
   }
 
   syncResources() {
@@ -164,6 +166,7 @@ export class HudController {
   _syncNextWavePreview(nextWave) {
     if (!nextWave) {
       this.elWavePreview.textContent = '';
+      this.elWaveComposition.textContent = 'FINAL WAVE';
       return;
     }
     let hasGround = false;
@@ -176,11 +179,23 @@ export class HudController {
       else hasGround = true;
       if ((def.traits || []).includes('boss')) hasBoss = true;
     }
+    let groundCount = 0;
+    let airCount = 0;
+    let bossCount = 0;
+    for (const g of nextWave.groups) {
+      const def = this.world.registry.enemies.get(g.enemy);
+      if (!def) continue;
+      const count = Math.max(0, Number(g.count) || 0);
+      if (def.layer === 'air') airCount += count;
+      else groundCount += count;
+      if ((def.traits || []).includes('boss')) bossCount += count;
+    }
     const tags = [];
-    if (hasGround) tags.push('GND');
-    if (hasAir) tags.push('AIR');
-    if (hasBoss) tags.push('BOSS');
-    this.elWavePreview.textContent = tags.join('·');
+    if (hasGround) tags.push(`GND ${groundCount}`);
+    if (hasAir) tags.push(`AIR ${airCount}`);
+    if (hasBoss) tags.push(`BOSS ${bossCount}`);
+    this.elWavePreview.textContent = tags.join(' · ');
+    this.elWaveComposition.textContent = `${tags.join(' · ')}${this.world.waves.waitBetweenWaves ? ' · HOLD' : ''}`;
   }
 
   _renderAbilities() {

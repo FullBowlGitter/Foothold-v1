@@ -452,17 +452,22 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Spawn markers
+    // Distinct expedition spawn gates and approach telemetry.
     for (const sp of world.sector.spawns) {
       const sx = sp.pos[0] + 0.5;
       const sy = sp.pos[1] + 0.5;
-      ctx.fillStyle = 'rgba(255, 92, 108, 0.28)';
-      ctx.beginPath();
-      ctx.arc(sx, sy, 0.42, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.fillStyle = 'rgba(255, 92, 108, 0.30)';
       ctx.strokeStyle = '#ff5c6c';
-      ctx.lineWidth = 0.06;
-      ctx.stroke();
+      ctx.lineWidth = 0.055;
+      ctx.beginPath(); ctx.moveTo(-0.46, -0.34); ctx.lineTo(-0.46, 0.34); ctx.lineTo(-0.18, 0.46); ctx.lineTo(0.18, 0.46); ctx.lineTo(0.46, 0.34); ctx.lineTo(0.46, -0.34); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(9,17,23,0.82)';
+      ctx.fillRect(-0.28, -0.24, 0.56, 0.48);
+      ctx.strokeStyle = '#eaf4f8';
+      ctx.lineWidth = 0.035;
+      ctx.beginPath(); ctx.moveTo(-0.18, -0.12); ctx.lineTo(0.18, 0); ctx.lineTo(-0.18, 0.12); ctx.stroke();
+      ctx.restore();
     }
 
     ctx.restore();
@@ -483,8 +488,9 @@ export class Renderer {
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - Math.min(0.05, (frameMs || 16.6) / 1000));
       const amt = this.shakeMag * (this.shakeTime / this.shakeDuration);
-      shakeX = (Math.random() - 0.5) * amt;
-      shakeY = (Math.random() - 0.5) * amt;
+      const shakePhase = this.shakeTime * 54;
+      shakeX = Math.sin(shakePhase) * amt;
+      shakeY = Math.cos(shakePhase * 1.37) * amt;
       if (this.shakeTime <= 0) this.shakeMag = 0;
     }
 
@@ -502,6 +508,18 @@ export class Renderer {
     // Layer 1: Pre-rendered terrain blit
     ctx.drawImage(this.terrainCanvas, ox, oy, world.cols * ts, world.rows * ts);
 
+    const time = world.time;
+
+    // Planet horizon and restrained biome atmosphere frame the battlefield.
+    const horizonY = oy + ts * 0.42;
+    const horizon = ctx.createLinearGradient(0, horizonY - ts * 0.8, 0, horizonY + ts * 0.8);
+    horizon.addColorStop(0, withAlpha(world.planet.palette.accent, 0));
+    horizon.addColorStop(0.5, withAlpha(world.planet.palette.atmosphere || world.planet.palette.accent, 0.16));
+    horizon.addColorStop(1, withAlpha(world.planet.palette.accent, 0));
+    ctx.fillStyle = horizon;
+    ctx.fillRect(ox, horizonY - ts * 0.8, world.cols * ts, ts * 1.6);
+    this._drawAmbientField(ctx, world, ox, oy, ts, time);
+
     // Dynamic blocked hazard tiles (e.g., Kepler's Rest overgrowth)
     for (const { x: tx, y: ty } of world.blockedDynamicTiles.values()) {
       const px = ox + tx * ts;
@@ -514,7 +532,6 @@ export class Renderer {
     }
 
     // Layer 2: Entities (outposts, towers, enemies, projectiles, effects)
-    const time = world.time;
 
     // Outposts (live glow allowed for few key structures)
     for (const op of world.outposts) {
@@ -550,6 +567,17 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(Math.max(0, Math.ceil(op.integrity))), 0, 1);
+
+      if (alive) {
+        ctx.strokeStyle = withAlpha(color, 0.68);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.12, r * 0.58); ctx.lineTo(-r * 1.12, r * 0.82); ctx.lineTo(-r * 0.82, r * 0.82);
+        ctx.moveTo(r * 1.12, r * 0.58); ctx.lineTo(r * 1.12, r * 0.82); ctx.lineTo(r * 0.82, r * 0.82);
+        ctx.stroke();
+        ctx.fillStyle = '#eaf4f8';
+        ctx.fillRect(-1.2, -r * 1.18, 2.4, r * 0.34);
+      }
       ctx.restore();
     }
 
@@ -569,6 +597,20 @@ export class Renderer {
       if (!this.reducedMotion && tower.flash > 0) ctx.translate(-1.8, 0.6);
       tower.def.draw(ctx, tower, this.reducedMotion ? 0 : time);
       drawTowerTierFrame(ctx, tower, dmgColor, this.reducedMotion ? 0 : time);
+
+      if (!this.reducedMotion && tower.cooldown > 0) {
+        const rate = Math.max(0.05, tower.stats.rate || 1);
+        const charge = Math.max(0, Math.min(1, 1 - tower.cooldown * rate));
+        ctx.save();
+        ctx.strokeStyle = withAlpha(dmgColor, 0.42 + charge * 0.48);
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 18 + charge * 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       if (tower.disabledTimer > 0) {
         ctx.strokeStyle = '#ffb84d';
         ctx.lineWidth = 1.8;
@@ -635,6 +677,19 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(cx, cy, ts * (isBoss ? 0.52 : 0.34), 0, Math.PI * 2);
         ctx.stroke();
+      }
+
+      if (!this.reducedMotion && enemy.maxShield > 0 && enemy.shield <= 0 && enemy.sinceLastHit < 0.45) {
+        ctx.save();
+        ctx.globalAlpha = 1 - enemy.sinceLastHit / 0.45;
+        ctx.strokeStyle = getDamageColor('energy', this.colorblind);
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, ts * (isBoss ? 0.58 : 0.39), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
       }
 
       // Health & Shield bar
@@ -855,6 +910,38 @@ export class Renderer {
       this._renderDebug(ctx, world, ox, oy, ts, frameMs);
     }
 
+    ctx.restore();
+  }
+
+  _drawAmbientField(ctx, world, ox, oy, ts, time) {
+    if (this.reducedMotion) return;
+    const motif = world.planet.visual?.motif || 'terrain';
+    const count = motif === 'jungle' || motif === 'fungus' ? 18 : motif === 'cloud' || motif === 'mist' ? 10 : 14;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < count; i++) {
+      const spanX = world.cols * ts;
+      const spanY = world.rows * ts;
+      const x = ((i * 83.17 + time * (motif === 'ash' ? 7 : 3)) % 101) / 101;
+      let y = ((i * 47.31 + time * (motif === 'heat' ? 1.8 : 0.6)) % 97) / 97;
+      if (motif === 'ash') y = ((i * 47.31 - time * 4.2) % 97 + 97) % 97 / 97;
+      if (motif === 'heat') y = (y + Math.sin(time * 2 + i) * 0.012) % 1;
+      const px = ox + x * spanX;
+      const py = oy + y * spanY;
+      if (motif === 'jungle' || motif === 'fungus') {
+        ctx.fillStyle = withAlpha(world.planet.palette.accent, 0.32);
+        ctx.beginPath(); ctx.arc(px, py, Math.max(1, ts * 0.025), 0, Math.PI * 2); ctx.fill();
+      } else if (motif === 'ice') {
+        ctx.fillStyle = 'rgba(125,211,252,0.38)';
+        ctx.fillRect(px, py, Math.max(1, ts * 0.025), Math.max(1, ts * 0.025));
+      } else if (motif === 'reef' || motif === 'water') {
+        ctx.strokeStyle = 'rgba(125,211,252,0.30)';
+        ctx.beginPath(); ctx.moveTo(px - ts * 0.05, py); ctx.lineTo(px + ts * 0.05, py); ctx.stroke();
+      } else {
+        ctx.fillStyle = withAlpha(world.planet.palette.atmosphere || world.planet.palette.accent, 0.24);
+        ctx.beginPath(); ctx.arc(px, py, Math.max(0.8, ts * (motif === 'cloud' ? 0.07 : 0.018)), 0, Math.PI * 2); ctx.fill();
+      }
+    }
     ctx.restore();
   }
 

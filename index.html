@@ -73,13 +73,14 @@
         <div class="topbar-right">
           <span class="rd-badge" title="Research Data">RD: <strong id="orbit-rd-count">0</strong></span>
           <button id="btn-orbit-tech" class="btn btn-accent">Tech Tree</button>
-          <button id="btn-orbit-settings" class="btn btn-ghost" aria-label="Settings">⚙</button>
+          <button id="btn-orbit-settings" class="btn btn-ghost" aria-label="Settings">SET</button>
         </div>
       </header>
       <div class="orbit-layout">
         <canvas id="orbit-canvas" class="interactive-canvas"></canvas>
         <aside id="orbit-planet-card" class="side-card">
           <h2 id="orbit-planet-name">Kepler’s Rest</h2>
+          <canvas id="orbit-selected-canvas" class="orbit-selected-canvas" role="img" aria-label="Selected planet preview"></canvas>
           <p id="orbit-planet-blurb" class="muted"></p>
           <div id="orbit-planet-stats" class="stat-chips"></div>
           <div id="orbit-planet-actions">
@@ -97,7 +98,7 @@
         <div class="topbar-right">
           <span class="rd-badge">RD: <strong id="planet-rd-count">0</strong></span>
           <button id="btn-planet-tech" class="btn btn-accent">Tech Tree</button>
-          <button id="btn-planet-settings" class="btn btn-ghost" aria-label="Settings">⚙</button>
+          <button id="btn-planet-settings" class="btn btn-ghost" aria-label="Settings">SET</button>
         </div>
       </header>
       <div class="planet-layout">
@@ -165,6 +166,7 @@
         </div>
         <div class="hud-wave-cluster">
           <div id="hud-wave-timeline" class="hud-wave-timeline" role="group" aria-label="Wave timeline"></div>
+          <span id="hud-wave-composition" class="wave-composition" title="Incoming enemy composition"></span>
           <div class="hud-group hud-wave-ctrl">
             <button id="btn-call-wave" class="btn btn-accent hud-btn">
               <span id="call-wave-text">Call Wave</span>
@@ -174,8 +176,8 @@
         </div>
         <div class="hud-group hud-sys-ctrl">
           <button id="btn-speed" class="btn btn-ghost hud-btn" title="Game Speed (F)">1×</button>
-          <button id="btn-mute" class="btn btn-ghost hud-btn" title="Toggle Audio (M)">🔊</button>
-          <button id="btn-pause" class="btn btn-ghost hud-btn" title="Pause (P)">⏸</button>
+          <button id="btn-mute" class="btn btn-ghost hud-btn" title="Toggle Audio (M)" aria-label="Toggle Audio">SND</button>
+          <button id="btn-pause" class="btn btn-ghost hud-btn" title="Pause (P)" aria-label="Pause">II</button>
         </div>
       </header>
 

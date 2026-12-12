@@ -31,7 +31,7 @@ test('save migration sanitizes imported progress and settings', () => {
     settings: { difficulty: 'invalid', sound: 'false', colorblind: true },
   });
 
-  assert.equal(save.version, 4);
+  assert.equal(save.version, 5);
   assert.equal(save.researchData, 0);
   assert.equal(save.lastPlanetId, 'keplers-rest');
   assert.equal(save.lastSectorId, 'keplers-rest-1');
@@ -41,15 +41,16 @@ test('save migration sanitizes imported progress and settings', () => {
     'future-sector-2': { stars: 2, bestScore: 125, bestDifficulty: 'veteran' },
   });
   assert.equal(save.settings.sound, true);
+  assert.equal(save.settings.tutorials, true);
   assert.equal(save.settings.colorblind, true);
   assert.equal(save.settings.tursoEnabled, false);
   assert.equal(save.settings.tursoUrl, '');
   assert.equal(Object.prototype.hasOwnProperty.call(save.settings, 'tursoToken'), false);
-  assert.throws(() => migrateSave({ version: 5, researchData: 999 }), /newer than/);
+  assert.throws(() => migrateSave({ version: 6, researchData: 999 }), /newer than/);
 });
 
 test('future saves remain untouched by an older build', () => {
-  const raw = JSON.stringify({ version: 5, researchData: 999, marker: 'keep-me' });
+  const raw = JSON.stringify({ version: 6, researchData: 999, marker: 'keep-me' });
   const storage = {
     value: raw,
     getItem(key) { return key === SAVE_KEY ? this.value : null; },
@@ -144,7 +145,7 @@ test('Turso settings normalise database URLs and use the HTTP pipeline', async (
   }
 
   const migrated = migrateSave({ version: 2, settings: { tursoEnabled: true, tursoUrl: 'libsql://old', tursoToken: 'token' } });
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.settings.tursoEnabled, false);
   assert.equal(migrated.settings.tursoUrl, '');
 

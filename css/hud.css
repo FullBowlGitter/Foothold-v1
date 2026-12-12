@@ -22,7 +22,7 @@
 
 .hud-wave-cluster {
   display: grid;
-  grid-template-columns: minmax(100px, 1fr) auto;
+  grid-template-columns: minmax(100px, 1fr) minmax(62px, auto) auto;
   align-items: center;
   gap: 8px;
   min-width: 220px;
@@ -64,6 +64,21 @@
   border-color: var(--success);
   color: var(--success);
   background: rgba(155, 229, 100, 0.10);
+}
+
+.wave-composition {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--cyan);
+  background: rgba(9, 17, 23, 0.74);
+  box-shadow: var(--inset-shadow);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  white-space: nowrap;
 }
 
 .wave-step.cleared::after,
@@ -191,6 +206,21 @@
 
 .tower-card.unaffordable {
   opacity: 0.45;
+}
+
+.tower-card.recommended {
+  border-style: double;
+  border-width: 3px;
+  border-color: var(--cyan);
+}
+
+.tower-card.recommended::after {
+  content: "◆";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  color: var(--cyan);
+  font-size: 0.64rem;
 }
 
 .tower-card canvas {

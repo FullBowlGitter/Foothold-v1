@@ -4,6 +4,11 @@
 import { getRequiredContext, getRequiredElement } from '../engine/dom.js';
 import { drawTowerTierFrame } from '../engine/art.js';
 import { getDamageColor } from '../engine/renderer.js';
+
+function worldTileFree(world, x, y) {
+  return !world.occupiedTiles.has(`${x},${y}`)
+    && !world.blockedDynamicTiles.has(`${x},${y}`);
+}
 export class BuildPanel {
   constructor(world, callbacks) {
     this.world = world;
@@ -106,9 +111,26 @@ export class BuildPanel {
 
   syncAffordability() {
     const cr = this.world.economy.credits;
+    const nextWave = this.world.waves.getNextWaveDef();
+    const incoming = new Set();
+    for (const group of nextWave?.groups || []) {
+      const enemy = this.world.registry.enemies.get(group.enemy);
+      if (!enemy) continue;
+      incoming.add(enemy.layer || 'ground');
+      if ((enemy.traits || []).includes('boss')) incoming.add('boss');
+    }
+
     for (const def of this.towerDefs) {
       const btn = this._cards.get(def.id);
-      if (btn) btn.classList.toggle('unaffordable', cr < def.cost);
+      if (!btn) continue;
+      btn.classList.toggle('unaffordable', cr < def.cost);
+      const targetsAir = (def.targets || []).includes('air');
+      const heavy = (def.stats?.damage || 0) >= 18 || incoming.has('boss');
+      const recommended = (incoming.has('air') && targetsAir)
+        || (incoming.has('ground') && !targetsAir)
+        || heavy;
+      btn.classList.toggle('recommended', Boolean(recommended));
+      btn.title = `${def.name} (${def.cost} CR) — ${def.description}${recommended ? ' — Recommended against incoming wave' : ''}`;
     }
   }
 
@@ -131,7 +153,12 @@ export class BuildPanel {
       this.elPlacementStatus.textContent = `${placingDef.name}${bonusNote}`;
       this.btnConfirm.disabled = false;
     } else {
-      const reason = this.world.economy.canAfford(placingDef.cost) ? 'Invalid tile' : 'Insufficient credits';
+      let reason = 'Invalid tile';
+      if (!this.world.economy.canAfford(placingDef.cost)) reason = 'Insufficient credits';
+      else if (!worldTileFree(this.world, ghostTile.x, ghostTile.y)) reason = 'Tile occupied or blocked';
+      else if (this.world.grid[ghostTile.y]?.[ghostTile.x] === '#') reason = 'Cliff terrain blocks placement';
+      else if (this.world.grid[ghostTile.y]?.[ghostTile.x] === '~') reason = 'Water tile blocks placement';
+      else if (this.world.pathTiles?.has(`${ghostTile.x},${ghostTile.y}`)) reason = 'Enemy route is blocked';
       this.elPlacementStatus.textContent = `${placingDef.name} — ${reason}`;
       this.btnConfirm.disabled = true;
     }

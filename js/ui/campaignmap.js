@@ -209,6 +209,8 @@ export class OrbitView {
     this.elBlurb = getRequiredElement('orbit-planet-blurb');
     this.elStats = getRequiredElement('orbit-planet-stats');
     this.btnLand = getRequiredElement('btn-orbit-land', HTMLButtonElement);
+    this.heroCanvas = getRequiredElement('orbit-selected-canvas', HTMLCanvasElement);
+    this.heroCtx = getRequiredContext(this.heroCanvas);
 
     this.selectedPlanet = registry.manifest.planets.find((planet) => !planet.comingSoon)
       ? registry.planets.get(registry.manifest.planets.find((planet) => !planet.comingSoon).id)
@@ -261,6 +263,7 @@ export class OrbitView {
     this.canvas.width = Math.floor(this.w * dpr);
     this.canvas.height = Math.floor(this.h * dpr);
     this.dpr = dpr;
+    if (this.selectedPlanet) this._drawSelectedPlanet(this.selectedPlanet);
   }
 
   _syncCard() {
@@ -288,6 +291,73 @@ export class OrbitView {
     this.btnLand.textContent = p.comingSoon
       ? 'Coming in M4 / M5'
       : unlocked ? `Open ${p.name} Map` : 'Planet Locked';
+
+    this._drawSelectedPlanet(p);
+  }
+
+  _drawSelectedPlanet(p) {
+    const rect = this.heroCanvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(rect.width || 260));
+    const h = Math.max(1, Math.floor(rect.height || 118));
+    this.heroCanvas.width = Math.floor(w * dpr);
+    this.heroCanvas.height = Math.floor(h * dpr);
+    const ctx = this.heroCtx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const atmosphere = p.visual?.atmosphere || p.palette?.accent || '#38d9f5';
+    const cx = w * 0.68;
+    const cy = h * 0.5;
+    const radius = Math.min(w, h) * 0.34;
+    ctx.fillStyle = '#070e14';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = withAlpha(atmosphere, 0.38);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(cx, cy, radius * 1.55, radius * 0.42, -0.18, 0, Math.PI * 2); ctx.stroke();
+
+    const planet = ctx.createRadialGradient(cx - radius * 0.35, cy - radius * 0.38, 1, cx, cy, radius);
+    planet.addColorStop(0, '#eaf4f8');
+    planet.addColorStop(0.16, p.palette?.ground || atmosphere);
+    planet.addColorStop(0.72, p.palette?.accent || '#274458');
+    planet.addColorStop(1, '#091117');
+    ctx.fillStyle = planet;
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, radius - 1, 0, Math.PI * 2); ctx.clip();
+    const motif = p.visual?.motif || 'terrain';
+    ctx.strokeStyle = withAlpha(atmosphere, 0.62);
+    ctx.lineWidth = 1.2;
+    for (let i = -1; i <= 1; i++) {
+      const yy = cy + i * radius * 0.42;
+      ctx.beginPath();
+      if (motif === 'crystal' || motif === 'industrial') {
+        ctx.moveTo(cx - radius, yy); ctx.lineTo(cx + radius, yy);
+      } else {
+        ctx.moveTo(cx - radius, yy); ctx.bezierCurveTo(cx - radius * 0.25, yy - radius * 0.3, cx + radius * 0.25, yy + radius * 0.3, cx + radius, yy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = atmosphere;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, radius + 3, 0, Math.PI * 1.8); ctx.stroke();
+
+    ctx.fillStyle = '#eaf4f8';
+    ctx.font = '700 10px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('SELECTED FRONTIER', 12, 18);
+    ctx.fillStyle = atmosphere;
+    ctx.font = '600 9px monospace';
+    ctx.fillText(p.visual?.terrainProfile || p.visual?.motif || 'CHARTED TERRAIN', 12, 34);
+
+    ctx.strokeStyle = withAlpha(atmosphere, 0.55);
+    ctx.beginPath(); ctx.moveTo(12, 44); ctx.lineTo(w * 0.38, 44); ctx.stroke();
+    ctx.strokeRect(12, h - 28, w * 0.30, 14);
+    ctx.fillStyle = atmosphere;
+    ctx.fillRect(14, h - 26, w * 0.18, 10);
   }
 
   _onClickCanvas(e) {

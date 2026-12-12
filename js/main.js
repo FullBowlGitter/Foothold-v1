@@ -777,13 +777,15 @@ class GameSession {
     this.app.audio.play('ui:click');
   }
 
-  _cancelPlacement() {
+  _cancelPlacement(silent = false) {
+    const cancelled = Boolean(this.uiState.placingTower || this.uiState.targetingAbility);
     this.uiState.placingTower = null;
     this.uiState.ghostTile = null;
     this.uiState.targetingAbility = null;
     this.uiState.abilityCursor = null;
     this.buildPanel.syncSelection(null);
     this.buildPanel.syncPlacementBar(null, null, false);
+    if (cancelled && !silent) this.hud.showToast('Placement cancelled');
   }
 
   _snapToNearestValidTile(def, wx, wy) {
@@ -856,7 +858,8 @@ class GameSession {
     if (!def || !tile) return;
     const built = this.world.placeTower(def.id, tile.x, tile.y);
     if (built) {
-      this._cancelPlacement();
+      this._cancelPlacement(true);
+      this.hud.showToast(`${def.name} built`);
       this.uiState.selectedTower = built;
       this.infoPanel.showTower(built);
     }

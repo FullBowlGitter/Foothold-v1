@@ -79,6 +79,7 @@ for (const [projectName, safe] of Object.entries(SAFE_AREAS)) {
       const hud = page.locator('#hud-topbar');
       await page.locator('#btn-play').click();
       await expect(page.locator('#screen-orbit')).toBeVisible();
+      await expect(page.locator('#orbit-selected-canvas')).toBeVisible();
       await expect(hud).toBeHidden();
 
       const clearance = await page.evaluate(() => {

@@ -52,6 +52,14 @@ button, input, textarea {
   color: inherit;
 }
 
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+canvas:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 3px;
+}
+
 .command-panel,
 .side-card,
 .info-panel,

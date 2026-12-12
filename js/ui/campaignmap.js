@@ -12,6 +12,183 @@ function appendStatChip(container, text) {
   container.appendChild(chip);
 }
 
+export function drawSectorGridPreview(ctx, sector, planet, cx, cy, radius, state) {
+  const palette = planet.palette;
+  const motif = planet.visual?.motif || 'terrain';
+  const grid = sector.grid || [];
+  const rows = grid.length;
+  const cols = grid[0]?.length || 1;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - radius);
+  ctx.lineTo(cx + radius * 0.866, cy - radius * 0.5);
+  ctx.lineTo(cx + radius * 0.866, cy + radius * 0.5);
+  ctx.lineTo(cx, cy + radius);
+  ctx.lineTo(cx - radius * 0.866, cy + radius * 0.5);
+  ctx.lineTo(cx - radius * 0.866, cy - radius * 0.5);
+  ctx.closePath();
+  ctx.clip();
+
+  const ground = ctx.createRadialGradient(cx - radius * 0.28, cy - radius * 0.32, 1, cx, cy, radius);
+  ground.addColorStop(0, state.locked ? '#1b2c36' : palette.ground);
+  ground.addColorStop(0.75, state.locked ? '#101820' : withAlpha(palette.accent, 0.48));
+  ground.addColorStop(1, palette.sky);
+  ctx.fillStyle = ground;
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+
+  const tileW = (radius * 1.72) / cols;
+  const tileH = (radius * 1.72) / rows;
+  const left = cx - radius * 0.86;
+  const top = cy - radius * 0.86;
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const ch = grid[y]?.[x] || '.';
+      const tx = left + x * tileW;
+      const ty = top + y * tileH;
+      if (ch === '#') {
+        ctx.fillStyle = 'rgba(5,10,14,0.82)';
+        ctx.fillRect(tx, ty, tileW + 0.5, tileH + 0.5);
+        ctx.strokeStyle = withAlpha(planet.visual?.atmosphere || palette.accent, 0.32);
+        ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.moveTo(tx + 1, ty + tileH * 0.7); ctx.lineTo(tx + tileW * 0.5, ty + tileH * 0.18); ctx.lineTo(tx + tileW - 1, ty + tileH * 0.7); ctx.stroke();
+      } else if (ch === '~') {
+        ctx.fillStyle = palette.water || '#153b4f';
+        ctx.fillRect(tx, ty, tileW + 0.5, tileH + 0.5);
+        ctx.strokeStyle = 'rgba(125,211,252,0.52)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.moveTo(tx, ty + tileH * 0.55); ctx.quadraticCurveTo(tx + tileW * 0.5, ty + tileH * 0.25, tx + tileW, ty + tileH * 0.55); ctx.stroke();
+      } else if (ch === '^') {
+        ctx.fillStyle = 'rgba(234,244,248,0.10)';
+        ctx.fillRect(tx, ty, tileW + 0.5, tileH + 0.5);
+        ctx.strokeStyle = withAlpha(palette.accent, 0.78);
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(tx + tileW * 0.5, ty + 1); ctx.lineTo(tx + tileW - 1, ty + tileH - 1); ctx.lineTo(tx + 1, ty + tileH - 1); ctx.closePath(); ctx.stroke();
+      } else if (ch === '*') {
+        ctx.fillStyle = 'rgba(250,204,21,0.18)';
+        ctx.fillRect(tx, ty, tileW + 0.5, tileH + 0.5);
+        ctx.strokeStyle = '#facc15';
+        ctx.beginPath(); ctx.moveTo(tx + tileW * 0.5, ty + 1); ctx.lineTo(tx + tileW - 1, ty + tileH * 0.5); ctx.lineTo(tx + tileW * 0.5, ty + tileH - 1); ctx.lineTo(tx + 1, ty + tileH * 0.5); ctx.closePath(); ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(234,244,248,0.018)';
+        ctx.fillRect(tx, ty, tileW + 0.5, tileH + 0.5);
+      }
+
+      if ((x + y) % 5 === 0) {
+        ctx.fillStyle = withAlpha(planet.visual?.atmosphere || palette.accent, 0.22);
+        ctx.beginPath(); ctx.arc(tx + tileW * 0.5, ty + tileH * 0.5, Math.max(0.5, tileW * 0.09), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  ctx.globalAlpha = 0.42;
+  ctx.strokeStyle = planet.visual?.atmosphere || palette.accent;
+  ctx.lineWidth = 0.9;
+  for (let i = 0; i < 5; i++) {
+    const yy = cy - radius * 0.62 + i * radius * 0.31;
+    ctx.beginPath();
+    if (motif === 'crystal' || motif === 'glass' || motif === 'industrial') {
+      ctx.moveTo(cx - radius, yy); ctx.lineTo(cx + radius, yy);
+      ctx.moveTo(cx - radius * 0.6, yy - radius * 0.18); ctx.lineTo(cx - radius * 0.3, yy + radius * 0.18);
+    } else if (motif === 'cloud' || motif === 'jungle') {
+      ctx.moveTo(cx - radius, yy); ctx.bezierCurveTo(cx - radius * 0.3, yy - radius * 0.24, cx + radius * 0.3, yy + radius * 0.24, cx + radius, yy);
+    } else if (motif === 'reef' || motif === 'fungus') {
+      ctx.moveTo(cx - radius, yy); ctx.quadraticCurveTo(cx - radius * 0.25, yy - radius * 0.34, cx, yy); ctx.quadraticCurveTo(cx + radius * 0.35, yy + radius * 0.24, cx + radius, yy);
+    } else {
+      ctx.moveTo(cx - radius, yy); ctx.quadraticCurveTo(cx, yy - radius * 0.28, cx + radius, yy);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  for (const route of sector.paths || []) {
+    const points = route.waypoints || [];
+    if (points.length < 2) continue;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(2,6,10,0.92)';
+    ctx.lineWidth = Math.max(2.2, radius * 0.09);
+    ctx.beginPath();
+    points.forEach((point, index) => {
+      const px = left + ((point[0] + 0.5) / cols) * radius * 1.72;
+      const py = top + ((point[1] + 0.5) / rows) * radius * 1.72;
+      if (index === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.strokeStyle = state.locked ? '#64748b' : palette.accent;
+    ctx.lineWidth = Math.max(0.9, radius * 0.035);
+    ctx.setLineDash([radius * 0.12, radius * 0.09]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const ax = left + ((a[0] + 0.5) / cols) * radius * 1.72;
+      const ay = top + ((a[1] + 0.5) / rows) * radius * 1.72;
+      const bx = left + ((b[0] + 0.5) / cols) * radius * 1.72;
+      const by = top + ((b[1] + 0.5) / rows) * radius * 1.72;
+      const mx = (ax + bx) * 0.5;
+      const my = (ay + by) * 0.5;
+      const angle = Math.atan2(by - ay, bx - ax);
+      ctx.save(); ctx.translate(mx, my); ctx.rotate(angle);
+      ctx.fillStyle = state.locked ? '#64748b' : '#eaf4f8';
+      ctx.beginPath(); ctx.moveTo(radius * 0.06, 0); ctx.lineTo(-radius * 0.035, radius * 0.035); ctx.lineTo(-radius * 0.035, -radius * 0.035); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  for (const spawn of sector.spawns || []) {
+    const px = left + ((spawn.pos[0] + 0.5) / cols) * radius * 1.72;
+    const py = top + ((spawn.pos[1] + 0.5) / rows) * radius * 1.72;
+    ctx.fillStyle = '#ff5c6c';
+    ctx.strokeStyle = '#091117';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(px, py - radius * 0.1); ctx.lineTo(px + radius * 0.09, py); ctx.lineTo(px, py + radius * 0.1); ctx.lineTo(px - radius * 0.09, py); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+
+  for (const outpost of sector.outposts || []) {
+    const px = left + ((outpost.pos[0] + 0.5) / cols) * radius * 1.72;
+    const py = top + ((outpost.pos[1] + 0.5) / rows) * radius * 1.72;
+    ctx.fillStyle = outpost.critical ? '#38d9f5' : palette.accent;
+    ctx.strokeStyle = '#eaf4f8';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.rect(px - radius * 0.09, py - radius * 0.09, radius * 0.18, radius * 0.18); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = withAlpha(palette.accent, 0.7);
+    ctx.beginPath(); ctx.arc(px, py, radius * 0.15, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - radius);
+  ctx.lineTo(cx + radius * 0.866, cy - radius * 0.5);
+  ctx.lineTo(cx + radius * 0.866, cy + radius * 0.5);
+  ctx.lineTo(cx, cy + radius);
+  ctx.lineTo(cx - radius * 0.866, cy + radius * 0.5);
+  ctx.lineTo(cx - radius * 0.866, cy - radius * 0.5);
+  ctx.closePath();
+  ctx.strokeStyle = state.selected ? '#38d9f5' : state.locked ? '#475569' : palette.accent;
+  ctx.lineWidth = state.selected ? 2.4 : 1.4;
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(234,244,248,0.88)';
+  ctx.lineWidth = 0.9;
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + sx * radius * 0.78, cy - radius * 0.74);
+    ctx.lineTo(cx + sx * radius * 0.92, cy - radius * 0.74);
+    ctx.lineTo(cx + sx * radius * 0.92, cy - radius * 0.58);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function isSectorUnlocked(sector, save) {
   if (!sector.requires || sector.requires.length === 0) return true;
   return sector.requires.every((reqId) => (save.sectors[reqId]?.stars || 0) >= 1);
@@ -588,30 +765,23 @@ export class PlanetMapView {
         }
       }
 
-      ctx.save();
-      if (stars > 0) {
-        ctx.shadowColor = pal.accent;
-        ctx.shadowBlur = 14;
-      }
-      ctx.fillStyle = stars > 0 ? pal.accent : unlocked ? '#192d3c' : '#101820';
-      ctx.strokeStyle = stars > 0 ? '#ffffff' : unlocked ? pal.accent : '#475569';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const angle = -Math.PI / 2 + i * Math.PI / 3;
-        const px = x + Math.cos(angle) * 18;
-        const py = y + Math.sin(angle) * 18;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = unlocked ? withAlpha(pal.accent, 0.62) : '#475569';
-      ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.stroke();
+      const previewRadius = isSelected ? 43 : 34;
+      drawSectorGridPreview(ctx, s, this.planet, x, y, previewRadius, {
+        selected: isSelected,
+        locked: !unlocked,
+      });
 
+      ctx.save();
+      ctx.fillStyle = 'rgba(5,10,14,0.82)';
+      ctx.strokeStyle = unlocked ? pal.accent : '#475569';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.rect(x - 16, y + previewRadius - 8, 32, 13);
+      ctx.fill(); ctx.stroke();
       ctx.fillStyle = unlocked ? '#eaf4f8' : '#64748b';
-      ctx.font = '700 10px monospace';
+      ctx.font = '700 9px monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(s.mapPos?.[0] !== undefined ? this.sectors.indexOf(s) + 1 : 1).padStart(2, '0'), x, y);
+      ctx.fillText(String(this.sectors.indexOf(s) + 1).padStart(2, '0'), x, y + previewRadius - 1);
       ctx.restore();
 
       if (s.hazards?.length) {
@@ -625,12 +795,12 @@ export class PlanetMapView {
       ctx.fillStyle = unlocked ? '#eaf4f8' : '#64748b';
       ctx.font = '600 13px -apple-system, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(s.name, x, y + 32);
+      ctx.fillText(s.name, x, y + previewRadius + 14);
 
       if (stars > 0) {
         ctx.fillStyle = '#ffb84d';
         ctx.font = '12px sans-serif';
-        ctx.fillText(formatStars(stars), x, y - 22);
+        ctx.fillText(formatStars(stars), x, y - previewRadius - 8);
       }
 
       this._nodeHits.push({ sector: s, x, y });

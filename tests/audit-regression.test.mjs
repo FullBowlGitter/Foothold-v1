@@ -16,6 +16,7 @@ import { isDefinitionUnlocked, isPlanetUnlocked } from '../js/game/unlocks.js';
 import { validateContent } from '../js/game/validator.js';
 import { loadTursoSave, normaliseTursoUrl, testTursoConnection, writeTursoSave } from '../js/engine/turso.js';
 import { enemyFamily, drawTowerTierFrame, drawTowerDirectArt, drawEnemyDirectArt } from '../js/engine/art.js';
+import { drawSectorGridPreview } from '../js/ui/campaignmap.js';
 
 test('save migration sanitizes imported progress and settings', () => {
   const save = migrateSave({
@@ -619,6 +620,18 @@ test('visual rollout coverage includes every tower, enemy, and planet', () => {
   for (const planet of registry.manifest.planets) {
     assert.ok(planet.visual?.motif, `planet ${planet.id} has terrain visual motif`);
   }
+});
+
+test('every sector has detailed chart-grid inputs', () => {
+  const { ok, registry } = buildRegistry();
+  assert.equal(ok, true);
+  for (const sector of registry.manifest.sectors) {
+    assert.ok(Array.isArray(sector.grid) && sector.grid.length >= 6, `sector ${sector.id} has terrain grid`);
+    assert.ok(sector.mapPos?.length === 2, `sector ${sector.id} has map position`);
+    assert.ok(Array.isArray(sector.spawns) && sector.spawns.length > 0, `sector ${sector.id} has spawn marker`);
+    assert.ok(Array.isArray(sector.outposts) && sector.outposts.length > 0, `sector ${sector.id} has outpost marker`);
+  }
+  assert.equal(typeof drawSectorGridPreview, 'function');
 });
 
 test('every tower and enemy source invokes direct graphical art', () => {

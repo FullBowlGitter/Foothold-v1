@@ -128,7 +128,7 @@ export class InfoPanel {
           <h3>${escapeHtml(title)}</h3>
           <div class="small muted">${escapeHtml(t.def.description)}</div>
         </div>
-        <button class="btn btn-ghost" data-action="close" aria-label="Close">✕</button>
+        <button class="btn btn-ghost" data-action="close" aria-label="Close">CLOSE</button>
       </div>
       <div class="info-stats-grid">
         <div class="info-stat">${stat1}</div>
@@ -172,7 +172,7 @@ export class InfoPanel {
           <h3>${escapeHtml(e.def.name)} <span class="small muted">(${escapeHtml(e.layer)})</span></h3>
           <div class="small muted">Threat: ${e.threat} · Bounty: ${e.bounty} CR</div>
         </div>
-        <button class="btn btn-ghost" data-action="close" aria-label="Close">✕</button>
+        <button class="btn btn-ghost" data-action="close" aria-label="Close">CLOSE</button>
       </div>
       <div class="info-stats-grid">
         <div class="info-stat"><span>HP</span><strong data-live-hp>${Math.ceil(e.hp)} / ${e.maxHp}</strong></div>

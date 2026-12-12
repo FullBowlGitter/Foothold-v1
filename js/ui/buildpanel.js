@@ -151,6 +151,11 @@ export class BuildPanel {
           ? ' (2× income!)'
           : '';
       this.elPlacementStatus.textContent = `${placingDef.name}${bonusNote}`;
+      this.elPlacementStatus.title = ch === '^'
+        ? 'High ground: +15% effective tower range'
+        : ch === '*'
+          ? 'Resource vein: economy towers earn double income'
+          : 'Valid terrain: confirm to build';
       this.btnConfirm.disabled = false;
     } else {
       let reason = 'Invalid tile';

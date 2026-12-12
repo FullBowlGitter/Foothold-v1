@@ -690,6 +690,20 @@ test('late combat tech effects and critical integrity flat bonus apply', () => {
   assert.ok(critical.integrity > critical.maxIntegrity - 5);
 });
 
+test('damage feedback creates readable floating damage and shield-break text', () => {
+  const { registry } = buildRegistry();
+  const sector = registry.sectors.get('keplers-rest-1');
+  const planet = registry.planets.get('keplers-rest');
+  const world = new World({ sector, planet, registry, seed: 'damage-feedback' });
+  const enemy = world.spawnEnemy(registry.manifest.enemies[0].id, sector.paths[0].id, 0, 1);
+  enemy.shield = 10;
+  enemy.maxShield = 10;
+  world.applyDamage(enemy, 12, 'energy', { source: null });
+  const text = world.floatingTexts.active.map((ft) => ft.text);
+  assert.ok(text.includes('SHIELD BREAK'));
+  assert.ok(text.some((value) => /^\d+$/.test(value)));
+});
+
 test('slow stacking uses strongest effective strength and marked resistance override', () => {
   const target = { alive: true, statusResist: {}, statuses: new Map(), traits: [], state: {}, def: { layer: 'ground' } };
   const freshTarget = { alive: true, statusResist: {}, statuses: new Map(), traits: [], state: {}, def: { layer: 'ground' } };

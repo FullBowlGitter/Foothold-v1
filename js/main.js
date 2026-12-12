@@ -347,7 +347,7 @@ class FootholdApp {
     if (this.save.settings.tutorials === false) return;
     const steps = [
       ['Place a tower', 'Choose a tower from the palette, preview a tile, then confirm the build. High ground adds range; resource veins favour economy towers.'],
-      ['Read range and terrain', 'Tap a tower to inspect its range, targeting mode and upgrade options. The chevron marks high ground and the diamond marks a resource vein.'],
+      ['Read range and terrain', 'Tap a tower to inspect its range, targeting mode and upgrade options. High ground adds range, resource veins increase economy output, and status symbols mean burn, slow, stun, corrosion or reveal.'],
       ['Prepare for a wave', 'Read the incoming enemy tags and resistances before calling a wave. Speed, pause and audio controls stay in the top instrument cluster.'],
     ];
     this._tutorialStep = Math.max(0, Math.min(step, steps.length - 1));

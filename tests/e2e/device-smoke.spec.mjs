@@ -80,6 +80,7 @@ for (const [projectName, safe] of Object.entries(SAFE_AREAS)) {
       await page.locator('#btn-play').click();
       await expect(page.locator('#screen-orbit')).toBeVisible();
       await expect(page.locator('#orbit-selected-canvas')).toBeVisible();
+      await expect(page.locator('#orbit-canvas')).toHaveAttribute('tabindex', '0');
       await expect(hud).toBeHidden();
 
       const clearance = await page.evaluate(() => {

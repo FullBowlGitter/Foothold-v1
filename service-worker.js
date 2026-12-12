@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'foothold-v5';
+const CACHE_VERSION = 'foothold-v6';
 const CACHE_NAME = `foothold-static-${CACHE_VERSION}`;
 const PRECACHE_URLS = [
   './index.html',

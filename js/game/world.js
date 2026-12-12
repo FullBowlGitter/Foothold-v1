@@ -668,8 +668,23 @@ export class World {
 
     enemy.sinceLastHit = 0;
     enemy.hitFlash = 0.08;
+    const shieldBefore = enemy.shield;
     enemy.shield = Math.max(0, enemy.shield - res.shieldDamage);
     enemy.hp -= res.hpDamage;
+
+    if (!opts.isDot) {
+      if (shieldBefore > 0 && enemy.shield === 0) {
+        this.spawnFloatingText(enemy.x, enemy.y - 0.45, 'SHIELD BREAK', '#7dd3fc');
+      }
+      if (res.totalDamage > 0) {
+        const damageColors = {
+          kinetic: '#e2e8f0', energy: '#38d9f5', thermal: '#ff7a3d',
+          cryo: '#7dd3fc', explosive: '#facc15', toxic: '#a3e635',
+        };
+        this.spawnFloatingText(enemy.x, enemy.y - 0.18,
+          `${Math.max(1, Math.round(res.totalDamage))}`, damageColors[type] || '#eaf4f8');
+      }
+    }
 
     if (opts.source) {
       opts.source.totalDamage += res.totalDamage;

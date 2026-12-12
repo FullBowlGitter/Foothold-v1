@@ -125,6 +125,13 @@ export class World {
         op.maxIntegrity = op.integrity;
       }
     }
+    if (this.techBonuses.criticalIntegrityFlat) {
+      for (const op of this.outposts) {
+        if (!op.critical) continue;
+        op.integrity += this.techBonuses.criticalIntegrityFlat;
+        op.maxIntegrity = op.integrity;
+      }
+    }
     this.towers = [];
     this.enemies = [];
     this.effects = [];
@@ -522,6 +529,7 @@ export class World {
       towerHit: (tower, target, rawDamage, opts = {}) => world.resolveTowerHit(tower, target, rawDamage, opts),
       teleportAlongRoute: (enemy, deltaDistance) => {
         if (!enemy) return false;
+        world.spatialHash.remove(enemy);
         enemy.distance = Math.max(0, enemy.distance + deltaDistance);
         const route = getRoute(world, enemy);
         const sample = sampleRoute(route, enemy.distance);
@@ -534,7 +542,15 @@ export class World {
         world.spatialHash.insert(enemy);
         return !sample.finished;
       },
-      applyStatus: (target, id, opts = {}) => applyStatus(target, id, opts, world.registry.statuses),
+      applyStatus: (target, id, opts = {}) => {
+        const adjusted = /** @type {Record<string, any>} */ ({ ...opts });
+        if (typeof adjusted.duration === 'number') {
+          if (id === 'burn') adjusted.duration *= world.techBonuses.burnDurationMult || 1;
+          if (id === 'corrode') adjusted.duration *= world.techBonuses.corrodeDurationMult || 1;
+          if (id === 'grounded') adjusted.duration += world.techBonuses.groundedDurationFlat || 0;
+        }
+        return applyStatus(target, id, adjusted, world.registry.statuses);
+      },
       spawn: (enemyId, pathId, atProgress = 0) => world.spawnEnemy(enemyId, pathId, atProgress, world.waves.getWaveHpMultiplier(world.waves.currentWaveIndex)),
       addCredits: (amount, x, y) => {
         const gained = world.economy.addCredits(amount);
@@ -583,7 +599,8 @@ export class World {
             return true;
           }
         }
-        tower.disabledTimer = Math.max(tower.disabledTimer, durationSec);
+        const adjustedDuration = durationSec * (world.techBonuses.towerDisableDurationMult || 1);
+        tower.disabledTimer = Math.max(tower.disabledTimer, adjustedDuration);
         return false;
       },
       debuffTowerRate: (tower, mult, durationSec) => {
@@ -626,7 +643,15 @@ export class World {
       const modified = before(tower, target, this._api, damage);
       if (typeof modified === 'number' && Number.isFinite(modified)) damage = modified;
     }
-    const dealt = this.applyDamage(target, damage, opts.damageType || tower.stats.damageType, { ...opts, source: tower });
+    if (target.layer === 'air' && tower.targets?.includes('air') && this.techBonuses.airDamageMult) {
+      damage *= this.techBonuses.airDamageMult;
+    }
+    const hitOpts = {
+      ...opts,
+      source: tower,
+      markedResistDelta: this.techBonuses.markedResistDelta,
+    };
+    const dealt = this.applyDamage(target, damage, opts.damageType || tower.stats.damageType, hitOpts);
     tower.def.hooks?.onHit?.(tower, target, this._api, dealt);
     return dealt;
   }

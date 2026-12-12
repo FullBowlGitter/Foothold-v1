@@ -43,7 +43,7 @@ export function resolveDamage(raw, type, enemy, opts = {}) {
     if (baseResist >= 1) {
       immune = shieldDamage === 0;
     } else {
-      const effectiveResist = baseResist - corrode.resistDelta - getMarkedResistDelta(enemy);
+      const effectiveResist = baseResist - corrode.resistDelta - getMarkedResistDelta(enemy, opts.markedResistDelta || 0);
       const effectiveArmour = Math.max(0, (enemy.armour || 0) - corrode.armourDelta);
       const afterResist = remainingRaw * (1 - effectiveResist);
       const afterArmour = opts.piercing ? afterResist : afterResist - effectiveArmour;

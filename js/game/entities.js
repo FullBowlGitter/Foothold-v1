@@ -60,6 +60,19 @@ export class SpatialHash {
     }
   }
 
+  remove(entity) {
+    if (!entity) return false;
+    const cx = Math.floor(entity.x / this.cellSize);
+    const cy = Math.floor(entity.y / this.cellSize);
+    const key = ((cx + 512) << 12) | (cy + 512);
+    const bucket = this._cells.get(key);
+    if (!bucket) return false;
+    const index = bucket.indexOf(entity);
+    if (index < 0) return false;
+    bucket.splice(index, 1);
+    return true;
+  }
+
   insert(entity) {
     const cx = Math.floor(entity.x / this.cellSize);
     const cy = Math.floor(entity.y / this.cellSize);

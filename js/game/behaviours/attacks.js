@@ -230,7 +230,8 @@ export const attackBehaviours = {
       }
       if (!target) return;
       tower.state.lockTime = (tower.state.lockTime || 0) + dt;
-      const ramp = 1 + tower.state.lockTime * ((tower.stats.rampPerSec || 0.5));
+      const rampPerSec = (tower.stats.rampPerSec || 0.5) * (api.world.techBonuses?.beamRampMult || 1);
+      const ramp = 1 + tower.state.lockTime * rampPerSec;
       const maxRamp = tower.stats.maxRampMult || 3;
       const mult = Math.min(maxRamp, ramp);
       tower.state.damageAcc = (tower.state.damageAcc || 0) + dt * (tower.stats.rate || 4);
@@ -259,8 +260,9 @@ export const attackBehaviours = {
       tower.state.incomeTimer = (tower.state.incomeTimer || 0) + dt;
       if (tower.state.incomeTimer >= interval) {
         tower.state.incomeTimer -= interval;
-        const mult = tower.isVein ? 2 : 1;
-        const earned = baseAmount * mult;
+        const veinMult = tower.isVein ? 2 : 1;
+        const techMult = tower.def.id === 'fabricator' ? (api.world.techBonuses?.fabricatorIncomeMult || 1) : 1;
+        const earned = baseAmount * veinMult * techMult;
         tower.creditsEarned += earned;
         api.addCredits(earned, tower.cx, tower.cy);
       }

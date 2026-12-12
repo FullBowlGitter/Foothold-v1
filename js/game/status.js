@@ -21,15 +21,15 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
     target.layer = 'ground';
   }
 
-  const strength = opts.strength ?? def?.defaultStrength ?? 0.3;
+  const strength = opts.strength ?? def?.speedSlow ?? def?.defaultStrength ?? 0.3;
   const dps = opts.dps ?? def?.defaultDps ?? 0;
   const maxStacks = opts.maxStacks ?? def?.maxStacks ?? 5;
   const existing = target.statuses.get(statusId);
 
-  if (statusId === 'slow' || def?.stacking === 'strongest') {
+  if (def?.stacking === 'strongest' || def?.speedSlow !== undefined || (!def && statusId === 'slow')) {
     const effStrength = strength * (1 - resist * 0.5);
     if (!existing) {
-      target.statuses.set(statusId, { id: statusId, strength: effStrength, remaining: duration, stacks: 1 });
+      target.statuses.set(statusId, { id: statusId, strength: effStrength, speedSlow: def?.speedSlow, remaining: duration, stacks: 1 });
     } else if (effStrength >= existing.strength) {
       existing.strength = effStrength;
       existing.remaining = Math.max(existing.remaining, duration);
@@ -39,7 +39,7 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
     return true;
   }
 
-  if (statusId === 'corrode' || def?.stacking === 'stack') {
+  if (def?.stacking === 'stack' || (!def && statusId === 'corrode')) {
     if (!existing) {
       target.statuses.set(statusId, { id: statusId, strength, remaining: duration, stacks: 1, maxStacks,
         armourDeltaPerStack: def?.armourDeltaPerStack,
@@ -52,23 +52,27 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
   }
 
   if (!existing) {
-    target.statuses.set(statusId, { id: statusId, strength, dps, remaining: duration, stacks: 1, tickAccum: 0 });
+    target.statuses.set(statusId, { id: statusId, strength, dps, dotDamageType: def?.dotDamageType, remaining: duration, stacks: 1, tickAccum: 0 });
   } else {
     existing.remaining = Math.max(existing.remaining, duration);
     if (dps > existing.dps) existing.dps = dps;
+    if (def?.dotDamageType) existing.dotDamageType = def.dotDamageType;
   }
   return true;
 }
 
 export function getSpeedMultiplier(enemy) {
   if (enemy.statuses.has('stun')) return 0;
-  const slow = enemy.statuses.get('slow');
-  if (!slow) return 1;
-  return Math.max(0.15, 1 - slow.strength);
+  let slowest = 1;
+  for (const status of enemy.statuses.values()) {
+    const slowStrength = status.speedSlow ?? (status.id === 'slow' ? status.strength : null);
+    if (typeof slowStrength === 'number') slowest = Math.min(slowest, Math.max(0.15, 1 - slowStrength));
+  }
+  return slowest;
 }
 
-export function getMarkedResistDelta(enemy) {
-  return enemy.statuses.has('marked') ? 0.15 : 0;
+export function getMarkedResistDelta(enemy, bonus = 0) {
+  return enemy.statuses.has('marked') ? 0.15 + bonus : 0;
 }
 
 export function getCorrodeModifiers(enemy) {
@@ -86,12 +90,12 @@ export function tickStatuses(enemy, dt, api) {
   for (const [id, st] of enemy.statuses.entries()) {
     st.remaining -= dt;
 
-    if (id === 'burn' && st.dps > 0) {
+    if (st.dps > 0) {
       st.tickAccum = (st.tickAccum || 0) + dt;
       if (st.tickAccum >= 0.5) {
         const dmg = st.dps * st.tickAccum;
         st.tickAccum = 0;
-        api.damage(enemy, dmg, 'thermal', { piercing: true, isDot: true });
+        api.damage(enemy, dmg, st.dotDamageType || (id === 'burn' ? 'thermal' : 'none'), { piercing: true, isDot: true });
       }
     }
 

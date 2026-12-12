@@ -231,6 +231,7 @@ class FootholdApp {
         this.save.settings[key] = val;
         this.persistSave();
         this._applySettingsToDom();
+        if (key === 'tutorials' && val === false) this._dismissTutorial();
       },
       onReplayTutorial: () => {
         this.save.settings.tutorials = true;

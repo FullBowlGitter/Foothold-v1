@@ -32,6 +32,7 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
       target.statuses.set(statusId, { id: statusId, strength: effStrength, speedSlow: def?.speedSlow, remaining: duration, stacks: 1 });
     } else if (effStrength >= existing.strength) {
       existing.strength = effStrength;
+      existing.speedSlow = effStrength;
       existing.remaining = Math.max(existing.remaining, duration);
     } else {
       return false;
@@ -71,8 +72,8 @@ export function getSpeedMultiplier(enemy) {
   return slowest;
 }
 
-export function getMarkedResistDelta(enemy, bonus = 0) {
-  return enemy.statuses.has('marked') ? 0.15 + bonus : 0;
+export function getMarkedResistDelta(enemy, override = 0) {
+  return enemy.statuses.has('marked') ? (override || 0.15) : 0;
 }
 
 export function getCorrodeModifiers(enemy) {

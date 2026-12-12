@@ -1,7 +1,9 @@
 # System, editor, and repository-agent files
 .DS_Store
 .vscode/
-.github/
+.github/*
+!.github/copilot-instructions.md
+!.github/LESSONS_LEARNED.md
 
 # Development dependencies and build output
 node_modules/

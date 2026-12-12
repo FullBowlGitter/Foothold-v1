@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'flame-projector',
   name: 'Flame Projector',
@@ -25,6 +27,7 @@ export default {
     },
   },
   draw(ctx, tower, _time) {
+    drawTowerDirectArt(ctx, tower, _time === 0 ? 0 : _time);
     ctx.fillStyle = '#2d1a14';
     ctx.strokeStyle = '#ff7a3d';
     ctx.lineWidth = 2;

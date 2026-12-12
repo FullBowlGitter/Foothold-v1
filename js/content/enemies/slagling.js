@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'slagling',
   name: 'Slagling',
@@ -12,6 +14,7 @@ export default {
   traits: ['armoured'],
   hooks: {},
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const pulse = 1 + Math.sin(_time * 9 + enemy.id) * 0.05;
     ctx.save();
     ctx.rotate(enemy.angle || 0);

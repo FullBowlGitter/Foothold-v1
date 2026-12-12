@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'frost-anchor', name: 'Frost Anchor', description: 'Grounding air units.', cost: 125, size: [1, 1], targets: ['air', 'ground'], detects: [],
   stats: { range: 3.6, damage: 14, rate: 0.85, damageType: 'cryo', slowStrength: 0.25, groundDuration: 3.5 },
@@ -7,6 +9,7 @@ export default {
   unlock: 'anti-air-telemetry',
   hooks: { onHit(tower,target,api) { api.applyStatus(target,'grounded',{ duration:tower.stats.groundDuration||3.5 }); api.applyStatus(target,'slow',{ strength:tower.stats.slowStrength||0.25,duration:2.2 }); } },
   draw(ctx, tower, _time) {
+    drawTowerDirectArt(ctx, tower, _time === 0 ? 0 : _time);
     ctx.save(); ctx.rotate(tower.angle||0); ctx.fillStyle='#101827'; ctx.strokeStyle='#e2e8f0'; ctx.lineWidth=2;
     ctx.beginPath(); ctx.roundRect(-13,-13,26,26,5); ctx.fill(); ctx.stroke();
     ctx.fillStyle=tower.flash>0?'#fff':'#14b8a6'; ctx.beginPath(); ctx.arc(0,0,5,0,Math.PI*2); ctx.fill(); ctx.restore();

@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'sensor-mast',
   name: 'Sensor Mast',
@@ -18,6 +20,7 @@ export default {
   unlock: 'start',
   hooks: {},
   draw(ctx, tower, _time) {
+    drawTowerDirectArt(ctx, tower, _time === 0 ? 0 : _time);
     ctx.fillStyle = '#15242c';
     ctx.strokeStyle = '#38d9f5';
     ctx.lineWidth = 2;

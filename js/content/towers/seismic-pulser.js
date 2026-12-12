@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'seismic-pulser',
   name: 'Seismic Pulser',
@@ -28,6 +30,7 @@ export default {
   unlock: 'start',
   hooks: {},
   draw(ctx, tower, _time) {
+    drawTowerDirectArt(ctx, tower, _time === 0 ? 0 : _time);
     const active = tower.flash > 0;
     ctx.fillStyle = '#2d2417';
     ctx.strokeStyle = '#d6a84b';

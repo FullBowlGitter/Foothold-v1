@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'toxin-sprayer',
   name: 'Toxin Sprayer',
@@ -22,6 +24,7 @@ export default {
     },
   },
   draw(ctx, tower, _time) {
+    drawTowerDirectArt(ctx, tower, _time === 0 ? 0 : _time);
     ctx.fillStyle = '#17251c';
     ctx.strokeStyle = '#84cc16';
     ctx.lineWidth = 2;

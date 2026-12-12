@@ -1,4 +1,6 @@
 // js/content/enemies/spore-drifter.js
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'spore-drifter',
   name: 'Spore Drifter',
@@ -13,6 +15,7 @@ export default {
   traits: [],
   hooks: {},
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const bob = Math.sin(_time * 5 + enemy.id) * 2.5;
     ctx.save();
     ctx.translate(0, bob);

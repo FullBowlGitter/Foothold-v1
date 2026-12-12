@@ -92,6 +92,108 @@ export function drawGlowingLens(ctx, x, y, r, color, hotCore = true) {
   ctx.restore();
 }
 
+export function drawTowerDirectArt(ctx, tower, time = 0, accent = '#38d9f5') {
+  const tier = Math.max(1, Math.min(5, Number(tower.tier) || 1));
+  const branch = Number(tower.visual?.branchIndex ?? tower.specializationId ?? 0);
+  const flash = tower.flash > 0;
+  const pulse = time === 0 ? 0 : Math.sin(time * 5.5);
+  ctx.save();
+
+  ctx.strokeStyle = 'rgba(234,244,248,0.22)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(-16, -11); ctx.lineTo(-12, -15); ctx.lineTo(-7, -13);
+  ctx.moveTo(16, -11); ctx.lineTo(12, -15); ctx.lineTo(7, -13);
+  ctx.stroke();
+
+  ctx.fillStyle = '#091117';
+  ctx.beginPath(); ctx.arc(-12, 12, 2.1, 0, Math.PI * 2); ctx.arc(12, 12, 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#64748b';
+  ctx.beginPath(); ctx.moveTo(-12, 10); ctx.lineTo(-12, 14); ctx.moveTo(12, 10); ctx.lineTo(12, 14); ctx.stroke();
+
+  if (tier >= 2) {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-14, 6); ctx.lineTo(-18, 9); ctx.moveTo(14, 6); ctx.lineTo(18, 9); ctx.stroke();
+  }
+
+  if (tier >= 3) {
+    const side = branch === 1 ? 1 : -1;
+    ctx.fillStyle = flash ? '#ffffff' : '#274458';
+    ctx.strokeStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(side * 13, -5); ctx.lineTo(side * 20, -8); ctx.lineTo(side * 22, -2); ctx.lineTo(side * 19, 5); ctx.lineTo(side * 13, 3); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+
+  if (tier >= 4) {
+    ctx.strokeStyle = '#dbeafe';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(-7, -12); ctx.quadraticCurveTo(-14, -18, -5, -20); ctx.moveTo(7, -12); ctx.quadraticCurveTo(14, -18, 5, -20); ctx.stroke();
+  }
+
+  if (tier >= 5) {
+    ctx.save();
+    ctx.rotate(time * 0.75);
+    ctx.setLineDash([2.5, 2]);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.arc(0, 0, 20.5 + pulse * 0.35, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  } else if (tier >= 2) {
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.38 + (pulse + 1) * 0.16;
+    ctx.beginPath(); ctx.arc(0, -15, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+export function drawEnemyDirectArt(ctx, enemy, time = 0) {
+  const traits = enemy?.traits || [];
+  const boss = traits.includes('boss') || traits.includes('sovereign');
+  const insect = traits.includes('swarm') || traits.includes('insect');
+  const crawler = traits.includes('crawler') || traits.includes('beast');
+  const flyer = enemy.layer === 'air';
+  const pulse = time === 0 ? 0 : Math.sin(time * 6);
+  ctx.save();
+
+  ctx.strokeStyle = boss ? '#facc15' : 'rgba(226,232,240,0.72)';
+  ctx.lineWidth = boss ? 1.8 : 1;
+  if (insect) {
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(-5, side * 5); ctx.lineTo(-11, side * 9); ctx.lineTo(-14, side * 7); ctx.moveTo(4, side * 5); ctx.lineTo(10, side * 10); ctx.lineTo(13, side * 8); ctx.stroke();
+    }
+  } else if (crawler) {
+    ctx.fillStyle = 'rgba(39,68,88,0.26)';
+    ctx.beginPath(); ctx.ellipse(0, 8, boss ? 15 : 10, boss ? 5 : 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(-7, side * 4); ctx.lineTo(-13, side * 11); ctx.lineTo(-10, side * 14); ctx.moveTo(6, side * 4); ctx.lineTo(12, side * 11); ctx.lineTo(9, side * 14); ctx.stroke();
+    }
+  } else if (flyer) {
+    ctx.fillStyle = 'rgba(56,217,245,0.10)';
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(side * 11, -9 - pulse, side * 17, -3); ctx.quadraticCurveTo(side * 12, 5, side * 6, 7); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  } else {
+    ctx.strokeRect(-10, -9, 20, 18);
+    ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.moveTo(0, -9); ctx.lineTo(0, 9); ctx.stroke();
+  }
+
+  ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : (boss ? '#facc15' : '#38d9f5');
+  ctx.beginPath(); ctx.arc(boss ? 6 : 4, 0, boss ? 2.8 : 1.6 + pulse * 0.08, 0, Math.PI * 2); ctx.fill();
+
+  if (enemy.shield > 0) {
+    ctx.strokeStyle = '#56b4e9';
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.arc(0, 0, boss ? 21 : 14, time * 0.25, time * 0.25 + Math.PI * 1.7); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.restore();
+}
+
 export function drawSensorArc(ctx, cx, cy, r, angle, color, width = 1.5) {
   ctx.save();
   ctx.strokeStyle = color;

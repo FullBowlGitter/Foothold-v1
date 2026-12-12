@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'siphon-spire', name: 'Siphon Spire', description: 'Toxic debuff and economy.', cost: 135, size: [1, 1], targets: ['ground', 'air'], detects: [],
   stats: { range: 3.0, damage: 10, rate: 1.2, damageType: 'toxic' },
@@ -7,6 +9,7 @@ export default {
   unlock: 'outer-relay-jump',
   hooks: { onHit(tower,target,api) { api.applyStatus(target,'corrode',{ duration:4 }); api.applyStatus(target,'marked',{ duration:12 }); } },
   draw(ctx, tower, _time) {
+    drawTowerDirectArt(ctx, tower, _time === 0 ? 0 : _time);
     ctx.save(); ctx.rotate(tower.angle||0); ctx.fillStyle='#101827'; ctx.strokeStyle='#e2e8f0'; ctx.lineWidth=2;
     ctx.beginPath(); ctx.roundRect(-13,-13,26,26,5); ctx.fill(); ctx.stroke();
     ctx.fillStyle=tower.flash>0?'#fff':'#14b8a6'; ctx.beginPath(); ctx.arc(0,0,5,0,Math.PI*2); ctx.fill(); ctx.restore();

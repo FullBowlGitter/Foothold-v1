@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'glacier-shell',
   name: 'Glacier Shell',
@@ -12,6 +14,7 @@ export default {
   traits: ['armoured', 'burrowed'],
   hooks: {},
   draw(ctx, enemy) {
+    drawEnemyDirectArt(ctx, enemy, 0);
     ctx.save();
     ctx.globalAlpha = enemy.burrowed ? 0.58 : 1;
     ctx.rotate(enemy.angle || 0);

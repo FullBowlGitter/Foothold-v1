@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'frostmite',
   name: 'Frostmite',
@@ -12,6 +14,7 @@ export default {
   traits: ['swarm', 'fast'],
   hooks: {},
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const stride = Math.sin(_time * 16 + enemy.id) * 1.8;
     ctx.save();
     ctx.rotate(enemy.angle || 0);

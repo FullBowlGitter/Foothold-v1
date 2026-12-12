@@ -1,4 +1,6 @@
 // js/content/enemies/thornback.js
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'thornback',
   name: 'Thornback',
@@ -13,6 +15,7 @@ export default {
   traits: ['armoured'],
   hooks: {},
   draw(ctx, enemy) {
+    drawEnemyDirectArt(ctx, enemy, 0);
     ctx.save();
     ctx.rotate(enemy.angle || 0);
     ctx.fillStyle = '#4b3b28';

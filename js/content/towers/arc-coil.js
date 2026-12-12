@@ -1,5 +1,5 @@
 // js/content/towers/arc-coil.js
-import { drawBevelledHullPlate, drawGlowingLens, drawRecessedVent, drawSensorArc } from '../../engine/art.js';
+import { drawBevelledHullPlate, drawGlowingLens, drawRecessedVent, drawSensorArc, drawTowerDirectArt } from '../../engine/art.js';
 
 export default {
   id: 'arc-coil',
@@ -31,6 +31,7 @@ export default {
   unlock: 'start',
   hooks: {},
   draw(ctx, tower, time) {
+    drawTowerDirectArt(ctx, tower, time === 0 ? 0 : time);
     const tier = tower.tier || 1;
     const branch = tower.specializationName || tower.branchName;
     const pulse = tower.flash > 0 ? 1.16 : 0.88 + (time === 0 ? 0 : 0.12 * Math.sin(time * 6));

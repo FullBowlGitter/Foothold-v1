@@ -1,4 +1,6 @@
 // js/content/enemies/skitterling.js
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'skitterling',
   name: 'Skitterling',
@@ -13,6 +15,7 @@ export default {
   traits: ['swarm'],
   hooks: {},
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     ctx.save();
     ctx.rotate(enemy.angle || 0);
     const wiggle = Math.sin(_time * 18 + enemy.id) * 2;

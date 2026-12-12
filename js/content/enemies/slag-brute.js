@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'slag-brute',
   name: 'Slag Brute',
@@ -36,6 +38,7 @@ export default {
     },
   },
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const pulse = 1 + 0.05 * Math.sin(_time * (enemy.phase === 2 ? 9 : 4));
     ctx.save();
     ctx.rotate(enemy.angle || 0);

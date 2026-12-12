@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 // js/content/towers/cryo-emitter.js
 export default {
   id: 'cryo-emitter',
@@ -47,6 +49,7 @@ export default {
     },
   },
   draw(ctx, tower, _time) {
+    drawTowerDirectArt(ctx, tower, _time === 0 ? 0 : _time);
     // Rotating crystal snowflake emitter
     ctx.fillStyle = '#0f293a';
     ctx.strokeStyle = '#7dd3fc';

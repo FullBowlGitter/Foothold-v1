@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'dune-wurm',
   name: 'Dune Wurm',
@@ -50,6 +52,7 @@ export default {
     },
   },
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const phaseScale = enemy.phase >= 2 ? 1.08 : 1;
     const pulse = 1 + 0.04 * Math.sin(_time * (enemy.phase >= 2 ? 7 : 3));
     ctx.save();

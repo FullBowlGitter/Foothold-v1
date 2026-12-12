@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'railgun-spire',
   name: 'Railgun Spire',
@@ -18,6 +20,7 @@ export default {
   unlock: 'start',
   hooks: {},
   draw(ctx, tower) {
+    drawTowerDirectArt(ctx, tower, 0);
     ctx.fillStyle = '#111b25';
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 2;

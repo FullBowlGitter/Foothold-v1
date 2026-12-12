@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'phase-stalker',
   name: 'Phase Stalker',
@@ -16,6 +18,7 @@ export default {
     },
   },
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const shimmer = 1 + Math.sin(_time * 7 + enemy.id) * 0.06;
     ctx.save();
     ctx.rotate(enemy.angle || 0);

@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'magma-crawler',
   name: 'Magma Crawler',
@@ -12,6 +14,7 @@ export default {
   traits: [],
   hooks: {},
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const glow = 0.8 + 0.2 * Math.sin(_time * 8 + enemy.id);
     ctx.save();
     ctx.rotate(enemy.angle || 0);

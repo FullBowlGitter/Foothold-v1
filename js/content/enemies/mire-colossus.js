@@ -1,5 +1,7 @@
 // js/content/enemies/mire-colossus.js
 // Kepler's Rest Boss: unique hook (spawns Skitterlings), 50% HP phase shift, regenerating, 50% slow resist.
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'mire-colossus',
   name: 'Mire Colossus',
@@ -57,6 +59,7 @@ export default {
     },
   },
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const pulse = 1 + 0.08 * Math.sin(_time * (enemy.phase >= 2 ? 10 : 4));
     const coreColor = enemy.phase >= 2 ? '#ff5c6c' : '#9be564';
 

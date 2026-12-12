@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 // js/content/towers/fabricator.js
 export default {
   id: 'fabricator',
@@ -29,6 +31,7 @@ export default {
   unlock: 'start',
   hooks: {},
   draw(ctx, tower, _time) {
+    drawTowerDirectArt(ctx, tower, _time === 0 ? 0 : _time);
     ctx.fillStyle = '#1b2b20';
     ctx.strokeStyle = tower.isVein ? '#facc15' : '#9be564';
     ctx.lineWidth = 2;

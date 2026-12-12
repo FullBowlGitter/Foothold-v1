@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'warden',
   name: 'The Warden',
@@ -53,6 +55,7 @@ export default {
     },
   },
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const phase = enemy.phase >= 2;
     const pulse = 1 + Math.sin(_time * (phase ? 9 : 4)) * 0.05;
     ctx.save();

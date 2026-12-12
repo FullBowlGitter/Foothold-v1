@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { buildRegistry, manifest } from '../js/content/index.js';
 import { loadSave, migrateSave, SAVE_KEY, UnsupportedSaveVersionError, writeSave, exportSaveString } from '../js/engine/storage.js';
@@ -14,7 +15,7 @@ import { AudioEngine } from '../js/engine/audio.js';
 import { isDefinitionUnlocked, isPlanetUnlocked } from '../js/game/unlocks.js';
 import { validateContent } from '../js/game/validator.js';
 import { loadTursoSave, normaliseTursoUrl, testTursoConnection, writeTursoSave } from '../js/engine/turso.js';
-import { enemyFamily, drawTowerTierFrame } from '../js/engine/art.js';
+import { enemyFamily, drawTowerTierFrame, drawTowerDirectArt, drawEnemyDirectArt } from '../js/engine/art.js';
 
 test('save migration sanitizes imported progress and settings', () => {
   const save = migrateSave({
@@ -618,6 +619,21 @@ test('visual rollout coverage includes every tower, enemy, and planet', () => {
   for (const planet of registry.manifest.planets) {
     assert.ok(planet.visual?.motif, `planet ${planet.id} has terrain visual motif`);
   }
+});
+
+test('every tower and enemy source invokes direct graphical art', () => {
+  const towerFiles = readdirSync(new URL('../js/content/towers/', import.meta.url));
+  const enemyFiles = readdirSync(new URL('../js/content/enemies/', import.meta.url));
+  for (const file of towerFiles.filter((name) => name.endsWith('.js'))) {
+    const source = readFileSync(new URL(`../js/content/towers/${file}`, import.meta.url), 'utf8');
+    assert.match(source, /drawTowerDirectArt\s*\(/, `tower ${file} invokes direct art`);
+  }
+  for (const file of enemyFiles.filter((name) => name.endsWith('.js'))) {
+    const source = readFileSync(new URL(`../js/content/enemies/${file}`, import.meta.url), 'utf8');
+    assert.match(source, /drawEnemyDirectArt\s*\(/, `enemy ${file} invokes direct art`);
+  }
+  assert.equal(typeof drawTowerDirectArt, 'function');
+  assert.equal(typeof drawEnemyDirectArt, 'function');
 });
 
 test('visual upgrade state and shared art helpers', () => {

@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 // js/content/towers/flak-array.js
 export default {
   id: 'flak-array',
@@ -29,6 +31,7 @@ export default {
   unlock: 'start',
   hooks: {},
   draw(ctx, tower) {
+    drawTowerDirectArt(ctx, tower, 0);
     ctx.fillStyle = '#1f2937';
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 2;

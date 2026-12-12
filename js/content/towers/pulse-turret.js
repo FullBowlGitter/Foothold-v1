@@ -1,5 +1,5 @@
 // js/content/towers/pulse-turret.js
-import { drawBevelledHullPlate, drawGlowingLens, drawRecessedVent, drawSensorArc } from '../../engine/art.js';
+import { drawBevelledHullPlate, drawGlowingLens, drawRecessedVent, drawSensorArc, drawTowerDirectArt } from '../../engine/art.js';
 
 export default {
   id: 'pulse-turret',
@@ -39,6 +39,7 @@ export default {
     },
   },
   draw(ctx, tower, time) {
+    drawTowerDirectArt(ctx, tower, time === 0 ? 0 : time);
     const tier = tower.tier || 1;
     const recoil = tower.flash > 0 ? -2.8 : 0;
     const branch = tower.specializationName || tower.branchName;

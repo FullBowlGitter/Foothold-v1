@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'ash-wraith',
   name: 'Ash Wraith',
@@ -12,6 +14,7 @@ export default {
   traits: [],
   hooks: {},
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const bob = Math.sin(_time * 7 + enemy.id) * 2;
     ctx.save();
     ctx.translate(0, bob);

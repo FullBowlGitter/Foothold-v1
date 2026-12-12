@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 // js/content/towers/mortar-battery.js
 export default {
   id: 'mortar-battery',
@@ -29,6 +31,7 @@ export default {
   unlock: 'start',
   hooks: {},
   draw(ctx, tower) {
+    drawTowerDirectArt(ctx, tower, 0);
     // Heavy braced square platform
     ctx.fillStyle = '#25231b';
     ctx.strokeStyle = '#facc15';

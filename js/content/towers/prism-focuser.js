@@ -1,3 +1,5 @@
+import { drawTowerDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'prism-focuser', name: 'Prism Focuser', description: 'Ramping continuous beam.', cost: 160, size: [1, 1], targets: ['ground', 'air'], detects: [],
   stats: { range: 3.4, damage: 3, rate: 4.0, damageType: 'energy', maxRampMult: 3.0, rampPerSec: 0.5 },
@@ -7,6 +9,7 @@ export default {
   unlock: 'prism-harmonics',
   hooks: {},
   draw(ctx, tower, _time) {
+    drawTowerDirectArt(ctx, tower, _time === 0 ? 0 : _time);
     ctx.save(); ctx.rotate(tower.angle||0); ctx.fillStyle='#101827'; ctx.strokeStyle='#38d9f5'; ctx.lineWidth=2;
     ctx.beginPath(); ctx.roundRect(-13,-13,26,26,5); ctx.fill(); ctx.stroke();
     ctx.fillStyle=tower.flash>0?'#fff':'#14b8a6'; ctx.beginPath(); ctx.arc(0,0,5,0,Math.PI*2); ctx.fill(); ctx.restore();

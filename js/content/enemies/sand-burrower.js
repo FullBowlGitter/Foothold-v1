@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'sand-burrower',
   name: 'Sand Burrower',
@@ -9,6 +11,7 @@ export default {
   traits: ['burrowed'],
   hooks: {},
   draw(ctx, enemy) {
+    drawEnemyDirectArt(ctx, enemy, 0);
     const submerged = enemy.burrowed;
     ctx.save();
     ctx.translate(0, submerged ? 7 : 0);

@@ -1,3 +1,5 @@
+import { drawEnemyDirectArt } from '../../engine/art.js';
+
 export default {
   id: 'glass-sprite',
   name: 'Glass Sprite',
@@ -12,6 +14,7 @@ export default {
   traits: ['cloaked'],
   hooks: {},
   draw(ctx, enemy, _time) {
+    drawEnemyDirectArt(ctx, enemy, _time === 0 ? 0 : _time);
     const flicker = 0.84 + Math.sin(_time * 9 + enemy.id) * 0.08;
     ctx.save();
     ctx.rotate(enemy.angle || 0);

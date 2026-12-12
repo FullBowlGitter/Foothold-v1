@@ -142,13 +142,33 @@ export class OrbitView {
     ctx.fillStyle = '#070e14';
     ctx.fillRect(0, 0, w, h);
 
-    // Starfield
-    ctx.fillStyle = 'rgba(234, 244, 248, 0.35)';
-    for (let i = 0; i < 60; i++) {
-      const sx = ((i * 197.3) % 1) * w;
-      const sy = ((i * 313.7) % 1) * h;
-      ctx.fillRect(sx, sy, (i % 3) === 0 ? 2 : 1.2, (i % 3) === 0 ? 2 : 1.2);
+    // Parallax starfield, nebula volume, and astrometric telemetry grid.
+    ctx.save();
+    const nebula = ctx.createRadialGradient(cx - w * 0.18, cy - h * 0.12, 0, cx - w * 0.18, cy - h * 0.12, maxR);
+    nebula.addColorStop(0, 'rgba(56,217,245,0.12)');
+    nebula.addColorStop(0.45, 'rgba(155,229,100,0.04)');
+    nebula.addColorStop(1, 'rgba(7,14,20,0)');
+    ctx.fillStyle = nebula;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = 'rgba(125,211,252,0.055)';
+    ctx.lineWidth = 1;
+    const grid = Math.max(32, maxR * 0.18);
+    for (let gx = cx % grid; gx < w; gx += grid) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
     }
+    for (let gy = cy % grid; gy < h; gy += grid) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+    }
+
+    for (let i = 0; i < 90; i++) {
+      const sx = ((i * 197.3 + i * i * 0.17) % 997) / 997 * w;
+      const sy = ((i * 313.7 + i * 1.31) % 991) / 991 * h;
+      const magnitude = i % 11 === 0 ? 2 : i % 4 === 0 ? 1.4 : 0.8;
+      ctx.fillStyle = i % 7 === 0 ? 'rgba(125,211,252,0.65)' : 'rgba(234,244,248,0.42)';
+      ctx.fillRect(sx, sy, magnitude, magnitude);
+    }
+    ctx.restore();
 
     // Central star
     ctx.save();
@@ -188,15 +208,41 @@ export class OrbitView {
       }
 
       ctx.save();
+      ctx.globalAlpha = p.comingSoon || !unlocked ? 0.48 : 1;
       if (!p.comingSoon && unlocked) {
-        ctx.shadowColor = orb.colour;
+        ctx.shadowColor = p.visual?.atmosphere || orb.colour;
         ctx.shadowBlur = 14;
       }
       ctx.fillStyle = orb.colour;
-      ctx.globalAlpha = p.comingSoon || !unlocked ? 0.48 : 1;
-      ctx.beginPath();
-      ctx.arc(px, py, pr, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(px, py, pr - 1, 0, Math.PI * 2); ctx.clip();
+      const bandCount = p.id === 'keplers-rest' ? 4 : 3;
+      for (let b = 0; b < bandCount; b++) {
+        ctx.fillStyle = b % 2 === 0 ? 'rgba(234,244,248,0.12)' : 'rgba(8,17,23,0.16)';
+        ctx.beginPath(); ctx.ellipse(px - pr * 0.15, py + pr * (b - 1.2) * 0.34, pr * 1.1, pr * 0.16, -0.12, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(6,12,18,0.48)';
+      ctx.beginPath(); ctx.ellipse(px + pr * 0.45, py, pr * 0.72, pr * 1.05, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = p.visual?.atmosphere || 'rgba(234,244,248,0.7)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(px, py, pr + 1.5, -1.2, 1.2); ctx.stroke();
+
+      if (p.visual?.anomaly) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(px - pr * 0.35, py - pr * 0.15, 1.4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = p.visual.atmosphere || orb.colour;
+        ctx.beginPath(); ctx.moveTo(px - pr * 0.35, py - pr * 0.15); ctx.lineTo(px - pr * 0.55, py - pr * 0.32); ctx.stroke();
+      }
+      if (p.id === 'sirocco' || p.id === 'gloam' || p.id === 'aethelgard') {
+        ctx.strokeStyle = 'rgba(234,244,248,0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(px, py, pr * 1.42, pr * 0.42, -0.28, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
 
       ctx.fillStyle = p.comingSoon ? '#8ea9b8' : '#eaf4f8';

@@ -58,5 +58,12 @@ export default {
       ctx.fill();
     }
   },
-  visual: { motif: 'jungle', terrainProfile: 'lush-canopy', decorationDensity: 0.72 },
+  visual: {
+    motif: 'jungle',
+    terrainProfile: 'lush-canopy',
+    decorationDensity: 0.72,
+    atmosphere: '#78c8a2',
+    bands: ['canopy belts', 'river glints', 'cloud veils'],
+    anomaly: 'subsurface bioluminescent rifts',
+  },
 };

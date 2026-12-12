@@ -251,7 +251,9 @@ export class Renderer {
 
   zoomBy(factor, world) {
     if (!this.camera.canPan) return;
-    this.camera.zoom = Math.max(1, Math.min(2.5, this.camera.zoom * factor));
+    const nextZoom = Math.max(1, Math.min(2.5, this.camera.zoom * factor));
+    if (Math.abs(nextZoom - this.camera.zoom) > 0.02) this.invalidateTerrain();
+    this.camera.zoom = nextZoom;
     this._updateOffsets(world);
   }
 
@@ -341,16 +343,22 @@ export class Renderer {
         if (ch === '#') {
           ctx.fillStyle = 'rgba(8, 16, 12, 0.65)';
           ctx.fillRect(x + 0.06, y + 0.06, 0.88, 0.88);
-          ctx.fillStyle = 'rgba(255,255,255,0.08)';
+          ctx.fillStyle = 'rgba(255,255,255,0.10)';
           ctx.beginPath();
-          ctx.moveTo(x + 0.2, y + 0.78);
-          ctx.lineTo(x + 0.5, y + 0.22);
-          ctx.lineTo(x + 0.82, y + 0.78);
+          ctx.moveTo(x + 0.13, y + 0.72);
+          ctx.lineTo(x + 0.5, y + 0.18);
+          ctx.lineTo(x + 0.87, y + 0.72);
           ctx.closePath();
           ctx.fill();
+          ctx.strokeStyle = 'rgba(8,16,12,0.72)';
+          ctx.lineWidth = 0.035;
+          ctx.beginPath(); ctx.moveTo(x + 0.24, y + 0.58); ctx.lineTo(x + 0.5, y + 0.31); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x + 0.5, y + 0.31); ctx.lineTo(x + 0.76, y + 0.58); ctx.stroke();
         } else if (ch === '~') {
           ctx.fillStyle = pal.water || '#153b4f';
           ctx.fillRect(x, y, 1, 1);
+          ctx.fillStyle = 'rgba(255,255,255,0.06)';
+          ctx.fillRect(x + 0.06, y + 0.06, 0.88, 0.12);
           ctx.strokeStyle = 'rgba(125, 211, 252, 0.22)';
           ctx.lineWidth = 0.04;
           ctx.beginPath();
@@ -423,11 +431,24 @@ export class Renderer {
       ctx.lineWidth = 0.62;
       ctx.stroke();
 
-      // Center guide dashes
-      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-      ctx.lineWidth = 0.06;
-      ctx.setLineDash([0.22, 0.32]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 0.055;
+      ctx.setLineDash([]);
       ctx.stroke();
+
+      // Directional flow chevrons keep the route readable at 50% zoom.
+      ctx.strokeStyle = 'rgba(234,244,248,0.28)';
+      ctx.lineWidth = 0.05;
+      ctx.setLineDash([]);
+      for (let i = 1; i < pts.length; i++) {
+        const px = (pts[i - 1][0] + pts[i][0]) * 0.5 + 0.5;
+        const py = (pts[i - 1][1] + pts[i][1]) * 0.5 + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(px - 0.12, py - 0.12);
+        ctx.lineTo(px, py);
+        ctx.lineTo(px - 0.12, py + 0.12);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -549,15 +570,6 @@ export class Renderer {
       drawTowerTierFrame(ctx, tower, dmgColor);
       ctx.restore();
 
-      // Upgrade tier pips
-      if (tower.tier > 1) {
-        for (let p = 0; p < tower.tier; p++) {
-          ctx.fillStyle = tower.tier === 3 ? '#facc15' : world.planet.palette.accent;
-          ctx.beginPath();
-          ctx.arc(cx - 8 + p * 8, cy + ts * 0.38, 2.6, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
     }
 
     // Enemies (interpolated between fixed sim steps)
@@ -639,8 +651,17 @@ export class Renderer {
       const cx = ox + ix * ts;
       const cy = oy + iy * ts;
       const col = getDamageColor(p.damageType, this.colorblind);
+      const pcx = ox + p.prevX * ts;
+      const pcy = oy + p.prevY * ts;
+      ctx.save();
+      ctx.strokeStyle = withAlpha(col, 0.48);
+      ctx.lineWidth = Math.max(1.2, ts * 0.035);
+      ctx.beginPath(); ctx.moveTo(pcx, pcy); ctx.lineTo(cx, cy); ctx.stroke();
+      ctx.restore();
       this.drawGlow(ctx, cx, cy, ts * 0.28, col, 0.7);
       drawDamageShape(ctx, p.damageType, cx, cy, Math.max(3.5, ts * (p.radius || 0.13)), col);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(1.2, ts * 0.035), 0, Math.PI * 2); ctx.fill();
     }
 
     // Transient visual effects (chain arcs, rings, explosions, orbital beams)

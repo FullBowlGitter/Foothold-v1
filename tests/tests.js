@@ -9,7 +9,7 @@ import { WaveManager } from '../js/game/waves.js';
 import { traitBehaviours } from '../js/game/behaviours/traits.js';
 import { CURRENT_SCHEMA_VERSION, migrateSave, exportSaveString, importSaveString } from '../js/engine/storage.js';
 import { World } from '../js/game/world.js';
-import { enemyFamily, drawTowerTierFrame } from '../js/engine/art.js';
+import { enemyFamily, drawTowerTierFrame, drawBevelledHullPlate, drawRecessedVent, drawGlowingLens, drawSensorArc } from '../js/engine/art.js';
 
 const results = [];
 function assert(cond, msg) {
@@ -173,6 +173,10 @@ test('Visual: shared enemy family and tower tier helpers are available', () => {
   assertEqual(enemyFamily({ traits: ['swarm'] }, { traits: ['swarm'] }), 'insect', 'swarm family');
   assertEqual(enemyFamily({ layer: 'air', traits: ['mechanical'] }, { traits: ['mechanical'] }), 'mechanical-flyer', 'air construct family');
   assertEqual(typeof drawTowerTierFrame, 'function', 'tower tier renderer exported');
+  assertEqual(typeof drawBevelledHullPlate, 'function', 'bevelled hull helper exported');
+  assertEqual(typeof drawRecessedVent, 'function', 'recessed vent helper exported');
+  assertEqual(typeof drawGlowingLens, 'function', 'glowing lens helper exported');
+  assertEqual(typeof drawSensorArc, 'function', 'sensor arc helper exported');
 });
 
 // 5. Save migration & export/import

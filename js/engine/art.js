@@ -38,58 +38,114 @@ export function drawGroundShadow(ctx, x, y, rx, ry, alpha = 0.35) {
   ctx.restore();
 }
 
+export function drawBevelledHullPlate(ctx, x, y, w, h, cut, fill, stroke = '#94a3b8') {
+  ctx.save();
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x + cut, y);
+  ctx.lineTo(x + w - cut, y);
+  ctx.lineTo(x + w, y + cut);
+  ctx.lineTo(x + w, y + h - cut);
+  ctx.lineTo(x + w - cut, y + h);
+  ctx.lineTo(x + cut, y + h);
+  ctx.lineTo(x, y + h - cut);
+  ctx.lineTo(x, y + cut);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawRecessedVent(ctx, x, y, w, h, count = 3) {
+  ctx.save();
+  ctx.fillStyle = '#091117';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#274458';
+  ctx.lineWidth = 0.8;
+  for (let i = 1; i <= count; i++) {
+    const px = x + (w * i) / (count + 1);
+    ctx.beginPath();
+    ctx.moveTo(px - 0.8, y + 1);
+    ctx.lineTo(px - 0.8, y + h - 1);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawGlowingLens(ctx, x, y, r, color, hotCore = true) {
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = r * 1.2;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  if (hotCore) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.25, y - r * 0.25, Math.max(0.8, r * 0.28), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawSensorArc(ctx, cx, cy, r, angle, color, width = 1.5) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, angle - 0.58, angle + 0.58);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawTowerTierFrame(ctx, tower, accent) {
   const tier = Math.max(1, Math.min(5, Number(tower.tier) || 1));
-  if (tier < 2) return;
-
   ctx.save();
-  ctx.translate(0, 0);
-  ctx.strokeStyle = accent;
-  ctx.fillStyle = accent;
-  ctx.lineWidth = tier >= 4 ? 2 : 1.5;
 
-  const radius = 14 + tier * 0.7;
-  ctx.globalAlpha = 0.9;
-  ctx.beginPath();
-  ctx.arc(0, 0, radius, 0, Math.PI * 2);
-  ctx.stroke();
+  if (tier >= 2) {
+    drawRecessedVent(ctx, -10, 12, 20, 4, 3);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-14, 10); ctx.lineTo(-14, 14); ctx.lineTo(-8, 16);
+    ctx.moveTo(14, 10); ctx.lineTo(14, 14); ctx.lineTo(8, 16);
+    ctx.stroke();
+  }
 
   if (tier >= 3) {
-    const branch = tower.visual?.branchIndex ?? tower.specializationId ?? 0;
-    for (let i = 0; i < 2; i++) {
-      const side = i === 0 ? -1 : 1;
-      const active = branch === i;
-      ctx.fillStyle = active ? accent : '#64748b';
-      ctx.strokeStyle = '#dbeafe';
-      ctx.beginPath();
-      ctx.moveTo(side * 13, -13);
-      ctx.lineTo(side * (17 + tier), -7);
-      ctx.lineTo(side * (14 + tier * 0.5), 13);
-      ctx.lineTo(side * 9, 9);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
+    const branch = Number(tower.visual?.branchIndex ?? tower.specializationId ?? 0);
+    const side = branch === 1 ? 1 : -1;
+    drawBevelledHullPlate(ctx, side * 10 - (side > 0 ? 0 : 8), -8, 8, 16, 2, '#192d3c', '#dbeafe');
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(side * 12, -4); ctx.lineTo(side * 17, 0); ctx.lineTo(side * 12, 4);
+    ctx.stroke();
   }
 
   if (tier >= 4) {
     ctx.strokeStyle = '#dbeafe';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(-5, -15 - (tier - 3) * 2);
-    ctx.lineTo(0, -19 - (tier - 3) * 2);
-    ctx.lineTo(5, -15 - (tier - 3) * 2);
+    ctx.moveTo(-8, 8); ctx.quadraticCurveTo(-12, -9, -5, -16);
+    ctx.moveTo(8, 8); ctx.quadraticCurveTo(12, -9, 5, -16);
     ctx.stroke();
+    drawGlowingLens(ctx, -5, -15, 1.8, accent, false);
+    drawGlowingLens(ctx, 5, -15, 1.8, accent, false);
   }
 
   if (tier >= 5) {
-    ctx.fillStyle = accent;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(-8, -18);
-    ctx.lineTo(0, -24);
-    ctx.lineTo(8, -18);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(-7, -17); ctx.lineTo(-3, -23); ctx.lineTo(0, -18); ctx.lineTo(3, -23); ctx.lineTo(7, -17);
+    ctx.stroke();
   }
+
   ctx.restore();
 }
 

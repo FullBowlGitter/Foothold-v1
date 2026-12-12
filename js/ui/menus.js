@@ -103,6 +103,10 @@ export class SettingsModal {
     this.chkReduced = getRequiredElement('set-reduced-motion', HTMLInputElement);
     this.chkLargeText = getRequiredElement('set-large-text', HTMLInputElement);
     this.chkSound = getRequiredElement('set-sound', HTMLInputElement);
+    this.chkTurso = getRequiredElement('set-turso-enabled', HTMLInputElement);
+    this.txtTursoUrl = getRequiredElement('set-turso-url', HTMLInputElement);
+    this.txtTursoToken = getRequiredElement('set-turso-token', HTMLInputElement);
+    this.tursoMsg = getRequiredElement('turso-connection-msg');
     this.txtIo = getRequiredElement('save-io-text', HTMLTextAreaElement);
     this.elMsg = getRequiredElement('save-io-msg');
 
@@ -118,6 +122,28 @@ export class SettingsModal {
     bindSetting(this.chkReduced, 'reducedMotion');
     bindSetting(this.chkLargeText, 'largeText');
     bindSetting(this.chkSound, 'sound');
+
+    getRequiredElement('btn-turso-connect').addEventListener('click', async () => {
+      this.tursoMsg.textContent = 'Connecting...';
+      try {
+        const result = await this.cb.onConfigureTurso?.({
+          enabled: this.chkTurso.checked,
+          url: this.txtTursoUrl.value,
+          token: this.txtTursoToken.value,
+        });
+        this.tursoMsg.textContent = result?.message || 'Turso settings saved.';
+      } catch (err) {
+        this.tursoMsg.textContent = `Turso connection failed: ${err.message}`;
+      }
+    });
+
+    getRequiredElement('btn-turso-disconnect').addEventListener('click', () => {
+      this.chkTurso.checked = false;
+      this.txtTursoUrl.value = '';
+      this.txtTursoToken.value = '';
+      this.cb.onConfigureTurso?.({ enabled: false, url: '', token: '' });
+      this.tursoMsg.textContent = 'Cloud sync disconnected; local saves remain active.';
+    });
 
     getRequiredElement('btn-export-save').addEventListener('click', () => {
       const str = exportSaveString(this.getSave());
@@ -155,6 +181,7 @@ export class SettingsModal {
   open() {
     this._confirmReset = false;
     this.elMsg.textContent = '';
+    this.tursoMsg.textContent = '';
     this._syncInputs();
     this.el.classList.remove('hidden');
   }
@@ -170,5 +197,8 @@ export class SettingsModal {
     this.chkReduced.checked = Boolean(s.reducedMotion);
     this.chkLargeText.checked = Boolean(s.largeText);
     this.chkSound.checked = Boolean(s.sound);
+    this.chkTurso.checked = Boolean(s.tursoEnabled);
+    this.txtTursoUrl.value = s.tursoUrl || '';
+    this.txtTursoToken.value = globalThis.sessionStorage?.getItem('foothold.tursoToken') || '';
   }
 }

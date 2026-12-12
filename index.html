@@ -265,6 +265,28 @@
         </div>
 
         <div class="settings-section">
+          <h3>Turso Cloud Save</h3>
+          <p class="muted small">Use a Turso/libSQL database for automatic cloud saves. The auth token is kept for this browser session and excluded from exports and cloud save payloads.</p>
+          <label class="setting-field">
+            <span>Enable cloud sync</span>
+            <input type="checkbox" id="set-turso-enabled">
+          </label>
+          <label class="setting-field">
+            <span>Database URL</span>
+            <input type="url" id="set-turso-url" placeholder="libsql://your-database.turso.io">
+          </label>
+          <label class="setting-field">
+            <span>Auth token</span>
+            <input type="password" id="set-turso-token" autocomplete="current-password" placeholder="Turso auth token">
+          </label>
+          <div class="settings-io-actions">
+            <button id="btn-turso-connect" class="btn btn-secondary">Connect &amp; Save</button>
+            <button id="btn-turso-disconnect" class="btn btn-ghost">Disconnect</button>
+          </div>
+          <div id="turso-connection-msg" class="small muted"></div>
+        </div>
+
+        <div class="settings-section">
           <h3>Save Backup (Export / Import)</h3>
           <p class="muted small">Saves live in your browser’s local storage. On iOS Safari, installing Foothold to your Home Screen (Share → Add to Home Screen) preserves save data more reliably.</p>
           <textarea id="save-io-text" rows="3" placeholder="Paste exported save text here..."></textarea>

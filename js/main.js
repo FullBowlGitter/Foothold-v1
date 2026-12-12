@@ -6,7 +6,8 @@ import { GameLoop } from './engine/loop.js';
 import { Renderer } from './engine/renderer.js';
 import { InputController } from './engine/input.js';
 import { AudioEngine } from './engine/audio.js';
-import { createDefaultSave, loadSave, UnsupportedSaveVersionError, writeSave } from './engine/storage.js';
+import { createDefaultSave, loadSave, migrateSave, UnsupportedSaveVersionError, writeSave } from './engine/storage.js';
+import { loadTursoSave, testTursoConnection, writeTursoSave } from './engine/turso.js';
 import { World } from './game/world.js';
 import { HudController } from './ui/hud.js';
 import { BuildPanel } from './ui/buildpanel.js';
@@ -52,9 +53,11 @@ class FootholdApp {
     this.prevScreenForTech = 'orbit';
     this.activePlanetId = this.save.lastPlanetId;
     this.session = null;
+    /** @type {Promise<unknown>} */
+    this.tursoSaveQueue = Promise.resolve();
   }
 
-  boot() {
+  async boot() {
     if (this.saveLoadError) {
       this._showValidationErrors([{
         file: 'Browser save',
@@ -62,6 +65,25 @@ class FootholdApp {
         expected: `a save supported by this build; ${this.saveLoadError.message}`,
       }]);
       return;
+    }
+
+    const turso = this.save.settings;
+    const tursoToken = globalThis.sessionStorage?.getItem('foothold.tursoToken') || '';
+    if (turso.tursoEnabled && turso.tursoUrl && tursoToken) {
+      try {
+        const remoteSave = await loadTursoSave(turso.tursoUrl, tursoToken);
+        if (remoteSave && Number(remoteSave.updatedAt || 0) >= Number(this.save.updatedAt || 0)) {
+          const localCredentials = this.save.settings;
+          this.save = remoteSave;
+          this.save.settings.tursoEnabled = true;
+          this.save.settings.tursoUrl = localCredentials.tursoUrl;
+          writeSave(this.save);
+        } else if (!remoteSave || Number(remoteSave.updatedAt || 0) < Number(this.save.updatedAt || 0)) {
+          await writeTursoSave(turso.tursoUrl, tursoToken, this.save);
+        }
+      } catch {
+        // Local save remains usable if Turso is temporarily unavailable.
+      }
     }
 
     // 1. Build and validate all content manifests
@@ -105,7 +127,18 @@ class FootholdApp {
 
   persistSave() {
     if (this.saveLoadError) return false;
-    return writeSave(this.save);
+    const now = Date.now();
+    this.save.updatedAt = Math.max(now, Number(this.save.updatedAt || 0) + 1);
+    const localSaved = writeSave(this.save);
+    const turso = this.save.settings;
+    const tursoToken = globalThis.sessionStorage?.getItem('foothold.tursoToken') || '';
+    if (localSaved && turso.tursoEnabled && turso.tursoUrl && tursoToken) {
+      this.tursoSaveQueue = this.tursoSaveQueue
+        .catch(() => {})
+        .then(() => writeTursoSave(turso.tursoUrl, tursoToken, this.save))
+        .catch(() => false);
+    }
+    return localSaved;
   }
 
   _initViews() {
@@ -114,6 +147,43 @@ class FootholdApp {
         this.save.settings[key] = val;
         this.persistSave();
         this._applySettingsToDom();
+      },
+      onConfigureTurso: async (config) => {
+        if (!config.enabled) {
+          this.save.settings.tursoEnabled = false;
+          this.save.settings.tursoUrl = '';
+          globalThis.sessionStorage?.removeItem('foothold.tursoToken');
+          this.persistSave();
+          this._applySettingsToDom();
+          return { message: 'Cloud sync disconnected; local saves remain active.' };
+        }
+
+        const candidateUrl = String(config.url || '').trim();
+        const candidateToken = String(config.token || '').trim();
+        await testTursoConnection(candidateUrl, candidateToken);
+
+        const remoteSave = await loadTursoSave(candidateUrl, candidateToken);
+        const localTimestamp = Number(this.save.updatedAt || 0);
+        const remoteTimestamp = Number(remoteSave?.updatedAt || 0);
+        const remoteWins = Boolean(remoteSave && remoteTimestamp >= localTimestamp);
+        const restoredRemote = Boolean(remoteSave && remoteTimestamp > localTimestamp);
+        const candidateSave = remoteWins && remoteSave
+          ? migrateSave(remoteSave)
+          : migrateSave(this.save);
+        candidateSave.settings.tursoEnabled = true;
+        candidateSave.settings.tursoUrl = candidateUrl;
+
+        if (!remoteWins) {
+          const wrote = await writeTursoSave(candidateUrl, candidateToken, candidateSave);
+          if (!wrote) throw new Error('Turso save changed before the connection could finish.');
+        }
+        globalThis.sessionStorage?.setItem('foothold.tursoToken', candidateToken);
+        this.save = candidateSave;
+        this.persistSave();
+        this._applySettingsToDom();
+        return restoredRemote
+          ? { message: 'Connected. The newer Turso save was restored.' }
+          : { message: 'Connected. Progress is now saved to Turso.' };
       },
       onReplaceSave: (nextSave) => {
         this.save = nextSave;
@@ -839,4 +909,4 @@ class GameSession {
 }
 
 const app = new FootholdApp();
-app.boot();
+await app.boot();

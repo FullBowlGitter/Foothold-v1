@@ -4,9 +4,14 @@
 import { isSafeContentId } from './content-id.js';
 
 export const SAVE_KEY = 'foothold.save';
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 const VALID_DIFFICULTIES = new Set(['settler', 'pioneer', 'veteran']);
+
+function finiteTimestamp(value) {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(numeric) && numeric >= 0 ? numeric : 0;
+}
 
 function finiteNonnegativeInteger(value) {
   const numeric = (typeof value === 'number' || typeof value === 'string') ? Number(value) : NaN;
@@ -41,12 +46,15 @@ function sanitizeSettings(value) {
     largeText: typeof value.largeText === 'boolean' ? value.largeText : defaults.largeText,
     sound: typeof value.sound === 'boolean' ? value.sound : defaults.sound,
     difficulty: VALID_DIFFICULTIES.has(value.difficulty) ? value.difficulty : defaults.difficulty,
+    tursoEnabled: typeof value.tursoEnabled === 'boolean' ? value.tursoEnabled : defaults.tursoEnabled,
+    tursoUrl: typeof value.tursoUrl === 'string' ? value.tursoUrl.trim().slice(0, 500) : '',
   };
 }
 
 export function createDefaultSave() {
   return {
     version: CURRENT_SCHEMA_VERSION,
+    updatedAt: 0,
     researchData: 0,
     unlockedTech: [],
     lastPlanetId: 'keplers-rest',
@@ -59,6 +67,8 @@ export function createDefaultSave() {
       largeText: false,
       sound: true,
       difficulty: 'pioneer',
+      tursoEnabled: false,
+      tursoUrl: '',
     },
   };
 }
@@ -91,6 +101,29 @@ export const MIGRATIONS = {
       lastSectorId: raw.lastSectorId || 'keplers-rest-1',
     };
   },
+  2(raw) {
+    const base = createDefaultSave();
+    return {
+      ...base,
+      ...raw,
+      version: 3,
+      updatedAt: finiteTimestamp(raw.updatedAt),
+      settings: {
+        ...base.settings,
+        ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}),
+        tursoEnabled: false,
+        tursoUrl: '',
+      },
+    };
+  },
+  3(raw) {
+    return {
+      ...createDefaultSave(),
+      ...raw,
+      version: 4,
+      updatedAt: finiteTimestamp(raw.updatedAt),
+    };
+  },
 };
 
 export function migrateSave(raw) {
@@ -112,6 +145,7 @@ export function migrateSave(raw) {
 
   return {
     version: CURRENT_SCHEMA_VERSION,
+    updatedAt: finiteTimestamp(data.updatedAt),
     researchData: finiteNonnegativeInteger(data.researchData),
     unlockedTech: Array.isArray(data.unlockedTech)
       ? [...new Set(data.unlockedTech.filter(isSafeContentId))]
@@ -157,9 +191,19 @@ export function writeSave(save, storage = globalThis.localStorage) {
   }
 }
 
-export function exportSaveString(save) {
+export function createCredentialFreeSave(save) {
   const clean = migrateSave(save);
-  const json = JSON.stringify(clean);
+  const safe = JSON.parse(JSON.stringify(clean));
+  if (safe.settings) {
+    delete safe.settings.tursoEnabled;
+    delete safe.settings.tursoUrl;
+    delete safe.settings.tursoToken;
+  }
+  return safe;
+}
+
+export function exportSaveString(save) {
+  const json = JSON.stringify(createCredentialFreeSave(save));
   if (typeof btoa === 'function') {
     return 'FOOTHOLD1:' + btoa(unescape(encodeURIComponent(json)));
   }

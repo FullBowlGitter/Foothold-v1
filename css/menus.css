@@ -371,6 +371,32 @@
   font-size: 0.95rem;
 }
 
+.setting-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.82rem;
+}
+
+.setting-field input[type="url"],
+.setting-field input[type="password"] {
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-deep);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+}
+
+.setting-field input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+}
+
 #save-io-text {
   width: 100%;
   padding: 8px;

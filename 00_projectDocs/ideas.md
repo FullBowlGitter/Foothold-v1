@@ -20,3 +20,4 @@
 - [x] Roll the explorer-sci-fi art update across all towers, enemies, planets, terrain, and combat graphics — implemented in commit bad14d9cf4f4684dbb5eecbc03748690e40d86f9
 - [x] Improve all enemies, towers, orbit charts, planet maps, sector maps, and ability visuals to be vibrant and exploration-themed — implemented in commit 5736d4c6e92c1b629fa9ddf6e6f2eeac37dc0111
 - [x] Add direct graphical improvements and direct-art invocations to every tower and enemy definition — implemented in commit 7360571612e727c1e861fc74aa77646617e029e5
+- [x] Upgrade sector maps into detailed, alien terrain-grid previews with routes, spawn/outpost markers, hazards, and telemetry — implemented in commit 67c26ef84b769d6f8bc6c3ee3a0c17d07c71661e

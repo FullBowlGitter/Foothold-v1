@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Foothold — Test &amp; Headless Balance Runner</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #091117;
+      color: #eaf4f8;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      line-height: 1.5;
+    }
+    h1 { color: #9be564; margin-top: 0; }
+    .summary { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-weight: 700; }
+    .summary.pass { background: rgba(155,229,100,0.16); border: 1px solid #9be564; color: #9be564; }
+    .summary.fail { background: rgba(255,92,108,0.16); border: 1px solid #ff5c6c; color: #ff5c6c; }
+    ul { list-style: none; padding: 0; }
+    li { padding: 8px 12px; margin-bottom: 6px; border-radius: 6px; background: #12202b; border-left: 4px solid #38d9f5; }
+    li.pass { border-left-color: #9be564; }
+    li.fail { border-left-color: #ff5c6c; color: #ff9aa4; }
+    pre { background: #101b24; padding: 14px; border-radius: 8px; border: 1px solid #274458; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h1>Foothold — Unit Tests &amp; Headless Simulation</h1>
+  <div id="summary" class="summary">Running...</div>
+  <ul id="results"></ul>
+  <h2>Headless 10-Wave Balance Simulation (Mire Heart)</h2>
+  <pre id="balance-out">Running...</pre>
+  <script type="module" src="./tests.js"></script>
+</body>
+</html>

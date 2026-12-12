@@ -8,7 +8,6 @@ node_modules/
 dist/
 
 # Tests and browser tooling
-/tests/
 /scripts/
 playwright-report/
 test-results/

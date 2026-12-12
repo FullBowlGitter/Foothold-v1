@@ -238,10 +238,24 @@ export class OrbitView {
         ctx.strokeStyle = p.visual.atmosphere || orb.colour;
         ctx.beginPath(); ctx.moveTo(px - pr * 0.35, py - pr * 0.15); ctx.lineTo(px - pr * 0.55, py - pr * 0.32); ctx.stroke();
       }
-      if (p.id === 'sirocco' || p.id === 'gloam' || p.id === 'aethelgard') {
-        ctx.strokeStyle = 'rgba(234,244,248,0.55)';
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.ellipse(px, py, pr * 1.42, pr * 0.42, -0.28, 0, Math.PI * 2); ctx.stroke();
+      if (['pelagos','sirocco','gloam','aethelgard','ferrum'].includes(p.id)) {
+        ctx.strokeStyle = 'rgba(234,244,248,0.62)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(px, py, pr * 1.48, pr * 0.42, -0.28, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = withAlpha(p.visual?.atmosphere || orb.colour, 0.38);
+        ctx.beginPath(); ctx.ellipse(px, py, pr * 1.65, pr * 0.54, -0.28, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      const moonCount = p.id === 'keplers-rest' ? 2 : p.id === 'aeolus' || p.id === 'aethelgard' ? 1 : 0;
+      for (let m = 0; m < moonCount; m++) {
+        const moonAngle = ang + 1.8 + m * 2.7;
+        const moonR = pr * (1.65 + m * 0.35);
+        const mx = px + Math.cos(moonAngle) * moonR;
+        const my = py + Math.sin(moonAngle) * moonR;
+        ctx.fillStyle = 'rgba(234,244,248,0.75)';
+        ctx.beginPath(); ctx.arc(mx, my, Math.max(1.8, pr * 0.12), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(125,211,252,0.22)';
+        ctx.beginPath(); ctx.arc(px, py, moonR, moonAngle - 0.35, moonAngle + 0.35); ctx.stroke();
       }
       ctx.restore();
 
@@ -368,6 +382,8 @@ export class PlanetMapView {
 
     this.elMeta.replaceChildren();
     appendStatChip(this.elMeta, `${s.waves.length} Waves`);
+    appendStatChip(this.elMeta, this.planet.visual?.terrainProfile || 'Charted terrain');
+    if (this.planet.visual?.anomaly) appendStatChip(this.elMeta, `Anomaly: ${this.planet.visual.anomaly}`);
     appendStatChip(this.elMeta, `${s.startingCredits} CR`);
     appendStatChip(this.elMeta, `+${s.researchReward || 20} RD`);
     if (s.hazards?.length) appendStatChip(this.elMeta, `Hazard: ${s.hazards.join(', ')}`);
@@ -447,9 +463,44 @@ export class PlanetMapView {
 
     const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.55);
     grad.addColorStop(0, pal.ground);
+    grad.addColorStop(0.72, withAlpha(pal.accent, 0.34));
     grad.addColorStop(1, pal.sky);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
+
+    // Procedural terrain noise and alien surface formations.
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    const motif = this.planet.visual?.motif;
+    for (let i = 0; i < 54; i++) {
+      const x = (i * 83 + 37) % w;
+      const y = (i * 137 + 19) % h;
+      const size = 10 + (i * 7 % 24);
+      ctx.strokeStyle = i % 3 === 0 ? (this.planet.visual?.atmosphere || pal.accent) : withAlpha(pal.path, 0.9);
+      ctx.lineWidth = i % 5 === 0 ? 2 : 1;
+      ctx.beginPath();
+      if (motif === 'cloud') {
+        ctx.ellipse(x, y, size * 1.4, size * 0.28, (i * 0.19) % 1, 0, Math.PI * 2);
+      } else if (motif === 'crystal' || motif === 'glass') {
+        ctx.moveTo(x, y - size * 0.55); ctx.lineTo(x + size * 0.42, y + size * 0.35); ctx.lineTo(x - size * 0.35, y + size * 0.25); ctx.closePath();
+      } else if (motif === 'industrial') {
+        ctx.rect(x - size * 0.35, y - size * 0.28, size * 0.7, size * 0.56); ctx.moveTo(x - size * 0.35, y); ctx.lineTo(x + size * 0.35, y);
+      } else if (motif === 'reef') {
+        ctx.moveTo(x - size * 0.4, y + size * 0.35); ctx.lineTo(x - size * 0.2, y - size * 0.35); ctx.lineTo(x, y); ctx.lineTo(x + size * 0.25, y - size * 0.45);
+      } else {
+        ctx.moveTo(x - size * 0.5, y); ctx.quadraticCurveTo(x, y - size * 0.7, x + size * 0.5, y);
+      }
+      ctx.stroke();
+    }
+
+    for (let i = 0; i < 22; i++) {
+      const x = (i * 113 + 71) % w;
+      const y = (i * 91 + 43) % h;
+      ctx.fillStyle = i % 4 === 0 ? '#eaf4f8' : this.planet.visual?.atmosphere || pal.accent;
+      ctx.globalAlpha = i % 4 === 0 ? 0.32 : 0.18;
+      ctx.beginPath(); ctx.arc(x, y, i % 6 === 0 ? 1.8 : 0.8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
 
     // Tactical grid lines
     ctx.strokeStyle = 'rgba(255,255,255,0.05)';
@@ -466,13 +517,13 @@ export class PlanetMapView {
     ctx.globalAlpha = 0.16;
     ctx.strokeStyle = this.planet.visual?.atmosphere || pal.accent;
     ctx.lineWidth = 1;
-    const motif = this.planet.visual?.motif;
+    const chartMotif = this.planet.visual?.motif;
     for (let i = 0; i < 8; i++) {
       const y = 70 + i * ((h - 140) / 7);
       ctx.beginPath();
-      if (motif === 'cloud' || motif === 'jungle') {
+      if (chartMotif === 'cloud' || chartMotif === 'jungle') {
         ctx.moveTo(20, y); ctx.bezierCurveTo(w * 0.25, y - 28, w * 0.7, y + 28, w - 20, y);
-      } else if (motif === 'crystal' || motif === 'glass' || motif === 'industrial') {
+      } else if (chartMotif === 'crystal' || chartMotif === 'glass' || chartMotif === 'industrial') {
         ctx.moveTo(24, y); ctx.lineTo(w - 24, y); ctx.moveTo(w * 0.5 - 18, y - 18); ctx.lineTo(w * 0.5 + 18, y + 18);
       } else {
         ctx.moveTo(24, y); ctx.quadraticCurveTo(w * 0.5, y - 24, w - 24, y);
@@ -494,14 +545,21 @@ export class PlanetMapView {
         const req = this.registry.sectors.get(reqId);
         if (!req) continue;
         const src = posOf(req);
-        ctx.strokeStyle = unlocked ? withAlpha(pal.accent, 0.67) : 'rgba(142, 169, 184, 0.28)';
-        ctx.lineWidth = unlocked ? 2.5 : 1.5;
-        ctx.setLineDash(unlocked ? [] : [6, 6]);
-        ctx.beginPath();
-        ctx.moveTo(src.x, src.y);
-        ctx.lineTo(dst.x, dst.y);
-        ctx.stroke();
+        ctx.strokeStyle = unlocked ? 'rgba(9,17,23,0.95)' : 'rgba(71,85,105,0.24)';
+        ctx.lineWidth = unlocked ? 7 : 4;
         ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(src.x, src.y); ctx.lineTo(dst.x, dst.y); ctx.stroke();
+        ctx.strokeStyle = unlocked ? withAlpha(pal.accent, 0.82) : 'rgba(142,169,184,0.28)';
+        ctx.lineWidth = unlocked ? 2 : 1;
+        ctx.setLineDash(unlocked ? [8, 5] : [5, 7]);
+        ctx.beginPath(); ctx.moveTo(src.x, src.y); ctx.lineTo(dst.x, dst.y); ctx.stroke();
+        ctx.setLineDash([]);
+        if (unlocked) {
+          const mx = (src.x + dst.x) * 0.5;
+          const my = (src.y + dst.y) * 0.5;
+          ctx.fillStyle = pal.accent;
+          ctx.beginPath(); ctx.arc(mx, my, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
       }
     }
 
@@ -539,10 +597,30 @@ export class PlanetMapView {
       ctx.strokeStyle = stars > 0 ? '#ffffff' : unlocked ? pal.accent : '#475569';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(x, y, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const angle = -Math.PI / 2 + i * Math.PI / 3;
+        const px = x + Math.cos(angle) * 18;
+        const py = y + Math.sin(angle) * 18;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = unlocked ? withAlpha(pal.accent, 0.62) : '#475569';
+      ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.fillStyle = unlocked ? '#eaf4f8' : '#64748b';
+      ctx.font = '700 10px monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(s.mapPos?.[0] !== undefined ? this.sectors.indexOf(s) + 1 : 1).padStart(2, '0'), x, y);
       ctx.restore();
+
+      if (s.hazards?.length) {
+        ctx.fillStyle = '#ffb84d';
+        ctx.strokeStyle = '#091117';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 13, y - 16); ctx.lineTo(x + 22, y - 16); ctx.lineTo(x + 18, y - 7); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
 
       ctx.fillStyle = unlocked ? '#eaf4f8' : '#64748b';
       ctx.font = '600 13px -apple-system, sans-serif';

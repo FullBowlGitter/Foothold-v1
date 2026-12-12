@@ -167,6 +167,9 @@
 }
 
 .ability-btn {
+  --ability-color: #38d9f5;
+
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -180,6 +183,34 @@
   color: var(--text-main);
   font-size: 0.72rem;
   cursor: pointer;
+  overflow: hidden;
+}
+
+.ability-btn::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  margin-bottom: 2px;
+  border: 2px solid var(--ability-color);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 35%, #fff 0 10%, transparent 12%),
+    radial-gradient(circle, transparent 28%, var(--ability-color) 31% 36%, transparent 39%),
+    rgba(9, 17, 23, 0.72);
+  box-shadow: 0 0 10px var(--ability-color);
+}
+
+.ability-btn[data-motif$="uplink"]::before,
+.ability-btn[data-motif$="reclaimer"]::before,
+.ability-btn[data-motif$="drone"]::before {
+  border-radius: 5px;
+  transform: rotate(45deg);
+}
+
+.ability-btn[data-motif$="field"]::before,
+.ability-btn[data-motif$="prism"]::before {
+  clip-path: polygon(50% 0, 100% 28%, 82% 100%, 18% 100%, 0 28%);
+  border-radius: 3px;
 }
 
 .ability-btn.active {

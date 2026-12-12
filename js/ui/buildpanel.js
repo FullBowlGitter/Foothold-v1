@@ -2,6 +2,8 @@
 // Touch-first tower build palette and floating Confirm/Cancel placement bar.
 
 import { getRequiredContext, getRequiredElement } from '../engine/dom.js';
+import { drawTowerTierFrame } from '../engine/art.js';
+import { getDamageColor } from '../engine/renderer.js';
 export class BuildPanel {
   constructor(world, callbacks) {
     this.world = world;
@@ -51,7 +53,9 @@ export class BuildPanel {
       ictx.save();
       ictx.translate(34, 34);
       ictx.scale(1.45, 1.45);
-      def.draw(ictx, { angle: -Math.PI / 4, tier: 1, flash: 0, stats: def.stats }, 0);
+      const iconTower = { angle: -Math.PI / 4, tier: 1, flash: 0, stats: def.stats, visual: { tier: 1, branchIndex: null } };
+      def.draw(ictx, iconTower, 0);
+      drawTowerTierFrame(ictx, iconTower, getDamageColor(def.stats.damageType, false), 0);
       ictx.restore();
 
       const nameEl = document.createElement('span');

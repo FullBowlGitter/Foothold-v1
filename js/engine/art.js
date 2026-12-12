@@ -102,9 +102,19 @@ export function drawSensorArc(ctx, cx, cy, r, angle, color, width = 1.5) {
   ctx.restore();
 }
 
-export function drawTowerTierFrame(ctx, tower, accent) {
+export function drawTowerTierFrame(ctx, tower, accent, time = 0) {
   const tier = Math.max(1, Math.min(5, Number(tower.tier) || 1));
+  const idle = time === 0 ? 0 : Math.sin(time * 2.4) * 0.8;
   ctx.save();
+
+  ctx.fillStyle = '#091117';
+  ctx.fillRect(-15, 12, 30, 3);
+  ctx.fillStyle = '#274458';
+  ctx.fillRect(-13, 13, 26, 1.2);
+  ctx.strokeStyle = '#dbeafe';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.moveTo(-11, 10); ctx.lineTo(-11, 15); ctx.moveTo(11, 10); ctx.lineTo(11, 15); ctx.stroke();
+  drawGlowingLens(ctx, -11, 12.8, 1.2, tower.flash > 0 ? '#ffffff' : accent, false);
 
   if (tier >= 2) {
     drawRecessedVent(ctx, -10, 12, 20, 4, 3);
@@ -144,6 +154,12 @@ export function drawTowerTierFrame(ctx, tower, accent) {
     ctx.beginPath();
     ctx.moveTo(-7, -17); ctx.lineTo(-3, -23); ctx.lineTo(0, -18); ctx.lineTo(3, -23); ctx.lineTo(7, -17);
     ctx.stroke();
+    ctx.save();
+    ctx.rotate(time * 0.65);
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath(); ctx.arc(0, 0, 19 + idle * 0.12, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
   }
 
   ctx.restore();
@@ -152,40 +168,55 @@ export function drawTowerTierFrame(ctx, tower, accent) {
 export function drawEnemyStateOverlay(ctx, def, enemy, reducedMotion = false) {
   const time = reducedMotion ? 0 : (enemy.age || 0);
   const traits = enemy?.traits || def?.traits || [];
+  const pulse = reducedMotion ? 0 : Math.sin(time * 5) * 1.2;
   ctx.save();
 
   if (enemy.burrowed || traits.includes('burrowed')) {
-    ctx.fillStyle = 'rgba(9,17,23,0.82)';
-    ctx.beginPath();
-    ctx.ellipse(0, 8, 12, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = 'rgba(9,17,23,0.88)';
+    ctx.beginPath(); ctx.ellipse(0, 8, 13, 6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#94a3b8';
-    ctx.setLineDash([2, 2]);
-    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
+    ctx.strokeStyle = '#dbeafe';
+    ctx.beginPath(); ctx.moveTo(-8, 10); ctx.quadraticCurveTo(-12, 2, -8, -3); ctx.moveTo(8, 10); ctx.quadraticCurveTo(12, 2, 8, -3); ctx.stroke();
   }
 
   if (enemy.cloaked) {
-    ctx.strokeStyle = 'rgba(125,211,252,0.48)';
+    ctx.strokeStyle = 'rgba(125,211,252,0.58)';
     ctx.lineWidth = 1;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.arc(0, 0, 14, time, time + Math.PI * 1.5); ctx.stroke();
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.arc(0, 0, 14 + pulse * 0.18, time * 0.7, time * 0.7 + Math.PI * 1.5); ctx.stroke();
     ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(234,244,248,0.12)';
+    ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
+  }
+
+  if (enemy.hitFlash > 0) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-10, -10); ctx.lineTo(-6, -13); ctx.moveTo(10, -10); ctx.lineTo(13, -6); ctx.moveTo(-10, 10); ctx.lineTo(-6, 13);
+    ctx.stroke();
   }
 
   if (traits.includes('regenerating')) {
     ctx.strokeStyle = '#a3e635';
+    ctx.fillStyle = 'rgba(163,230,53,0.12)';
     ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(-7, 9); ctx.lineTo(-3, 6); ctx.lineTo(0, 9); ctx.lineTo(4, 6); ctx.lineTo(8, 9);
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 11, 5 + pulse * 0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-3, 11); ctx.lineTo(3, 11); ctx.moveTo(0, 8); ctx.lineTo(0, 14); ctx.stroke();
   }
 
   if (traits.includes('boss') || traits.includes('sovereign')) {
-    const pulse = reducedMotion ? 10 : 10 + Math.sin(time * 3) * 1.2;
-    ctx.strokeStyle = enemy.phase >= 2 ? '#ff5c6c' : '#facc15';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(0, 0, 14 + pulse * 0.15, 0, Math.PI * 2); ctx.stroke();
+    const phase = enemy.phase >= 2 ? '#ff5c6c' : '#facc15';
+    ctx.strokeStyle = phase;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(0, 0, 14 + pulse * 0.45, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath(); ctx.arc(0, 0, 18 + pulse * 0.2, time * 0.35, time * 0.35 + Math.PI * 1.4); ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   ctx.restore();
@@ -208,26 +239,71 @@ export function enemyFamily(def, enemy) {
 export function drawEnemyFamilyMarks(ctx, def, enemy, reducedMotion = false) {
   const family = enemyFamily(def, enemy);
   const time = reducedMotion ? 0 : (enemy.age || 0);
+  const pulse = reducedMotion ? 0 : Math.sin(time * 7) * 0.8;
   ctx.save();
   ctx.rotate(enemy.angle || 0);
   ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(226,232,240,0.78)';
-  ctx.fillStyle = 'rgba(226,232,240,0.18)';
 
   if (family === 'insect') {
-    const bob = reducedMotion ? 0 : Math.sin(time * 14) * 0.7;
-    ctx.beginPath(); ctx.moveTo(-4, -4 + bob); ctx.lineTo(-11, -8); ctx.moveTo(-4, 4 - bob); ctx.lineTo(-11, 8); ctx.stroke();
+    ctx.strokeStyle = 'rgba(217,249,157,0.88)';
+    ctx.fillStyle = 'rgba(155,229,100,0.16)';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(-2, side * 3);
+      ctx.quadraticCurveTo(-10, side * (9 + pulse), -13, side * 5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(3, side * 4);
+      ctx.quadraticCurveTo(-2, side * (12 - pulse), -6, side * 10);
+      ctx.stroke();
+    }
+    ctx.strokeRect(-7, -5, 14, 10);
+    ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(7, 0); ctx.stroke();
   } else if (family === 'crawler') {
-    ctx.beginPath(); ctx.moveTo(-8, 7); ctx.lineTo(-12, 11); ctx.moveTo(4, 7); ctx.lineTo(7, 11); ctx.stroke();
+    ctx.strokeStyle = 'rgba(226,232,240,0.82)';
+    ctx.fillStyle = 'rgba(100,116,139,0.28)';
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(-7, side * 5); ctx.lineTo(-13, side * 9); ctx.lineTo(-10, side * 13); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(5, side * 6); ctx.lineTo(11, side * 11); ctx.lineTo(8, side * 14); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.ellipse(0, 0, 10, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-3, -7); ctx.lineTo(-1, 7); ctx.moveTo(4, -6); ctx.lineTo(3, 6); ctx.stroke();
   } else if (family === 'construct' || family === 'walker') {
-    ctx.strokeRect(-9, -9, 18, 18);
+    ctx.strokeStyle = 'rgba(125,211,252,0.78)';
+    ctx.fillStyle = 'rgba(39,68,88,0.68)';
+    ctx.beginPath(); ctx.moveTo(-9, -9); ctx.lineTo(9, -9); ctx.lineTo(12, -4); ctx.lineTo(12, 9); ctx.lineTo(-12, 9); ctx.lineTo(-12, -4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#eaf4f8';
+    ctx.beginPath(); ctx.moveTo(-8, -5); ctx.lineTo(8, -5); ctx.moveTo(-8, 5); ctx.lineTo(8, 5); ctx.stroke();
+    ctx.fillStyle = '#38d9f5';
+    ctx.beginPath(); ctx.arc(0, -9, 2.2 + pulse * 0.12, 0, Math.PI * 2); ctx.fill();
   } else if (family === 'organic-flyer' || family === 'mechanical-flyer') {
-    ctx.beginPath(); ctx.moveTo(-2, 0); ctx.lineTo(-12, -8); ctx.lineTo(-8, 0); ctx.lineTo(-12, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(226,232,240,0.82)';
+    ctx.fillStyle = 'rgba(56,217,245,0.12)';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.quadraticCurveTo(side * 9, -10 + pulse, side * 16, -7); ctx.quadraticCurveTo(side * 13, 1, side * 8, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(side * 5, -3); ctx.lineTo(side * 12, -7); ctx.moveTo(side * 7, 1); ctx.lineTo(side * 13, 3); ctx.stroke();
+    }
   } else if (family === 'shielded') {
-    ctx.beginPath(); ctx.arc(0, 0, 11, -0.8, 0.8); ctx.stroke();
-  } else if (family === 'boss') {
+    ctx.strokeStyle = '#38d9f5';
+    ctx.fillStyle = 'rgba(56,217,245,0.08)';
+    ctx.beginPath(); ctx.arc(0, 0, 12 + pulse * 0.25, -0.85, 0.85); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 12 + pulse * 0.25, Math.PI - 0.85, Math.PI + 0.85); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-9, -8); ctx.lineTo(-5, -12); ctx.lineTo(0, -9); ctx.stroke();
+  } else {
+    ctx.strokeStyle = 'rgba(155,229,100,0.72)';
+    ctx.fillStyle = 'rgba(155,229,100,0.12)';
+    ctx.beginPath(); ctx.moveTo(-9, -5); ctx.quadraticCurveTo(0, -13 + pulse, 9, -5); ctx.quadraticCurveTo(12, 5, 4, 9); ctx.quadraticCurveTo(-7, 12, -10, 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-4, -7); ctx.lineTo(-2, 7); ctx.moveTo(4, -6); ctx.lineTo(3, 8); ctx.stroke();
+  }
+
+  if (family === 'boss') {
     ctx.strokeStyle = enemy.phase >= 2 ? '#ff5c6c' : '#facc15';
-    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 16 + pulse * 0.35, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.arc(0, 0, 19 - pulse * 0.2, time * 0.22, time * 0.22 + Math.PI * 1.6); ctx.stroke();
+    ctx.setLineDash([]);
   }
   ctx.restore();
 }

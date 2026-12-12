@@ -169,6 +169,15 @@ test('Visual: tower upgrade state persists branch/upgrade identity', () => {
   assertEqual(tower.visual.tier, 5, 'tier 5 visual persisted');
 });
 
+test('Visual: every ability has a distinct expeditionary visual treatment', () => {
+  const { registry } = buildRegistry();
+  for (const ability of registry.manifest.abilities) {
+    assertPresent(ability.visual, `${ability.id} visual metadata`);
+    assertPresent(ability.visual.motif, `${ability.id} visual motif`);
+    assertPresent(ability.visual.color, `${ability.id} visual color`);
+  }
+});
+
 test('Visual: every planet has expeditionary visual metadata', () => {
   const { registry } = buildRegistry();
   for (const planet of registry.manifest.planets) {

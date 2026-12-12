@@ -568,7 +568,7 @@ export class Renderer {
       ctx.scale(ts / 40, ts / 40);
       if (!this.reducedMotion && tower.flash > 0) ctx.translate(-1.8, 0.6);
       tower.def.draw(ctx, tower, this.reducedMotion ? 0 : time);
-      drawTowerTierFrame(ctx, tower, dmgColor);
+      drawTowerTierFrame(ctx, tower, dmgColor, this.reducedMotion ? 0 : time);
       if (tower.disabledTimer > 0) {
         ctx.strokeStyle = '#ffb84d';
         ctx.lineWidth = 1.8;
@@ -804,7 +804,9 @@ export class Renderer {
       ctx.translate(cx, cy);
       ctx.globalAlpha = 0.78;
       ctx.scale(ts / 40, ts / 40);
-      def.draw(ctx, { angle: 0, tier: 1, flash: 0, stats: def.stats, visual: { tier: 1, branchIndex: null } }, time);
+      const ghostTower = { angle: 0, tier: 1, flash: 0, stats: def.stats, visual: { tier: 1, branchIndex: null } };
+      def.draw(ctx, ghostTower, time);
+      drawTowerTierFrame(ctx, ghostTower, getDamageColor(def.stats.damageType, this.colorblind), this.reducedMotion ? 0 : time);
       ctx.restore();
     }
 
@@ -813,7 +815,29 @@ export class Renderer {
       const ab = uiState.targetingAbility;
       const cx = ox + uiState.abilityCursor.x * ts;
       const cy = oy + uiState.abilityCursor.y * ts;
-      this._drawRangeRing(ctx, cx, cy, (ab.radius || 2.5) * ts, 0, '#ff7a3d');
+      const color = ab.visual?.color || '#ff7a3d';
+      const radius = (ab.radius || 2.5) * ts;
+      this._drawRangeRing(ctx, cx, cy, radius, 0, color);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.reducedMotion ? 0 : time * 0.45);
+      ctx.strokeStyle = '#eaf4f8';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.arc(0, 0, radius * 0.86, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * radius * 0.82, Math.sin(a) * radius * 0.82);
+        ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, 0, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
 
     // Keyboard navigation cursor

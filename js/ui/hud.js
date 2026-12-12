@@ -178,6 +178,8 @@ export class HudController {
       const btn = document.createElement('button');
       btn.className = 'ability-btn';
       btn.dataset.ability = ab.id;
+      btn.dataset.motif = ab.visual?.motif || ab.id;
+      btn.style.setProperty('--ability-color', ab.visual?.color || '#38d9f5');
       btn.title = ab.description;
       const label = document.createElement('strong');
       label.textContent = ab.shortName || ab.name;

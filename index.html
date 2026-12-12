@@ -40,9 +40,14 @@
     <!-- Content validation error screen -->
     <section id="screen-error" class="screen hidden" role="alert">
       <div class="error-panel">
-        <h1>Content Validation Failed</h1>
-        <p>Fix the content definitions listed below and reload.</p>
+        <h1 id="error-title">Content Validation Failed</h1>
+        <p id="error-description">Fix the content definitions listed below and reload.</p>
         <ul id="error-list"></ul>
+        <div id="save-recovery-actions" class="modal-stack hidden">
+          <textarea id="recovery-save-text" rows="4" readonly aria-label="Recovered save data"></textarea>
+          <button type="button" id="btn-export-recovery" class="btn btn-secondary btn-block">Export Recovered Save</button>
+          <button type="button" id="btn-reset-recovery" class="btn btn-danger btn-block">Reset &amp; Start New</button>
+        </div>
       </div>
     </section>
 

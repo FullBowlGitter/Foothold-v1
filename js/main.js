@@ -6,7 +6,17 @@ import { GameLoop } from './engine/loop.js';
 import { Renderer } from './engine/renderer.js';
 import { InputController } from './engine/input.js';
 import { AudioEngine } from './engine/audio.js';
-import { createDefaultSave, loadSave, migrateSave, UnsupportedSaveVersionError, writeSave } from './engine/storage.js';
+import {
+  SAVE_KEY,
+  CorruptSaveError,
+  createDefaultSave,
+  getSaveRecoveryRaw,
+  loadSave,
+  migrateSave,
+  resetSaveRecovery,
+  UnsupportedSaveVersionError,
+  writeSaveLocked,
+} from './engine/storage.js';
 import { loadTursoSave, testTursoConnection, writeTursoSave } from './engine/turso.js';
 import { World } from './game/world.js';
 import { HudController } from './ui/hud.js';
@@ -46,7 +56,9 @@ class FootholdApp {
       this.save = loadSave();
     } catch (error) {
       this.save = createDefaultSave();
-      this.saveLoadError = error instanceof UnsupportedSaveVersionError ? error : null;
+      this.saveLoadError = error instanceof UnsupportedSaveVersionError || error instanceof CorruptSaveError
+        ? error
+        : null;
     }
     this.audio = new AudioEngine();
     this.audio.setMuted(!this.save.settings.sound);
@@ -63,11 +75,15 @@ class FootholdApp {
 
   async boot() {
     if (this.saveLoadError) {
-      this._showValidationErrors([{
-        file: 'Browser save',
-        field: 'version',
-        expected: `a save supported by this build; ${this.saveLoadError.message}`,
-      }]);
+      if (this.saveLoadError instanceof CorruptSaveError) {
+        this._showSaveRecoveryError();
+      } else {
+        this._showValidationErrors([{
+          file: 'Browser save',
+          field: 'version',
+          expected: `a save supported by this build; ${this.saveLoadError.message}`,
+        }]);
+      }
       return;
     }
 
@@ -81,7 +97,7 @@ class FootholdApp {
           this.save = remoteSave;
           this.save.settings.tursoEnabled = true;
           this.save.settings.tursoUrl = localCredentials.tursoUrl;
-          writeSave(this.save);
+          await writeSaveLocked(this.save);
         } else if (!remoteSave || Number(remoteSave.updatedAt || 0) < Number(this.save.updatedAt || 0)) {
           await writeTursoSave(turso.tursoUrl, tursoToken, this.save);
         }
@@ -107,10 +123,50 @@ class FootholdApp {
 
   _showValidationErrors(errors) {
     const screen = getRequiredElement('screen-error');
+    const title = getRequiredElement('error-title');
+    const description = getRequiredElement('error-description');
     const list = getRequiredElement('error-list');
+    const recovery = getRequiredElement('save-recovery-actions');
+    title.textContent = 'Content Validation Failed';
+    description.textContent = 'Fix the content definitions listed below and reload.';
+    recovery.classList.add('hidden');
     list.innerHTML = errors
       .map((err) => `<li><strong>${escapeHtml(err.file)}</strong> → <code>${escapeHtml(err.field)}</code>: expected ${escapeHtml(err.expected)}</li>`)
       .join('');
+    screen.classList.remove('hidden');
+  }
+
+  _showSaveRecoveryError() {
+    const screen = getRequiredElement('screen-error');
+    const title = getRequiredElement('error-title');
+    const description = getRequiredElement('error-description');
+    const list = getRequiredElement('error-list');
+    const recovery = getRequiredElement('save-recovery-actions');
+    const raw = getSaveRecoveryRaw();
+
+    title.textContent = 'Save Could Not Be Loaded';
+    description.textContent = 'The original browser save was preserved and automatic writes are disabled. Export it for recovery or reset to start a new campaign.';
+    list.innerHTML = `<li>${escapeHtml(this.saveLoadError?.message || 'The browser save could not be loaded.')}</li>`;
+    recovery.classList.remove('hidden');
+
+    const textarea = getRequiredElement('recovery-save-text', HTMLTextAreaElement);
+    textarea.value = raw;
+
+    getRequiredElement('btn-export-recovery').addEventListener('click', () => {
+      textarea.select();
+      navigator.clipboard?.writeText(raw).catch(() => {});
+      description.textContent = 'Recovered save data is selected and copied if permitted.';
+    }, { once: true });
+
+    getRequiredElement('btn-reset-recovery').addEventListener('click', () => {
+      if (this._confirmSaveReset) {
+        if (resetSaveRecovery()) window.location.reload();
+      } else {
+        this._confirmSaveReset = true;
+        description.textContent = 'Tap “Reset & Start New” again to confirm permanent removal of the recovered data.';
+      }
+    }, { once: false });
+
     screen.classList.remove('hidden');
   }
 
@@ -129,26 +185,44 @@ class FootholdApp {
     }
   }
 
-  persistSave() {
-    if (this.saveLoadError) return false;
+  async persistSave() {
+    if (this.saveLoadError) return { status: 'blocked', save: null, existingSave: null };
     const now = Date.now();
     this.save.updatedAt = Math.max(now, Number(this.save.updatedAt || 0) + 1);
-    const localSaved = writeSave(this.save);
-    const turso = this.save.settings;
-    const tursoToken = globalThis.sessionStorage?.getItem('foothold.tursoToken') || '';
-    if (!localSaved && !this._storageWarningShown) {
-      this._storageWarningShown = true;
-      const warning = 'Save storage is unavailable. Progress may not persist; use Settings → Export Save or install Foothold to your Home Screen.';
-      if (this.session?.hud) this.session.hud.showToast(warning);
-      else document.documentElement.dataset.storageWarning = 'Save storage is unavailable. Use Settings → Export Save or install to the Home Screen.';
+    const result = await writeSaveLocked(this.save);
+
+    if (result.status === 'conflict' && result.existingSave) {
+      this.save = result.existingSave;
+      this._applySettingsToDom();
+      this._showSaveConflictWarning();
+    } else if (result.status === 'corrupt' || result.status === 'unsupported' || result.status === 'unavailable') {
+      if (!this._storageWarningShown) {
+        this._storageWarningShown = true;
+        const warning = result.status === 'corrupt'
+          ? 'The browser save is corrupt. Automatic writes are blocked to protect it.'
+          : result.status === 'unsupported'
+            ? 'The browser save uses a newer unsupported version.'
+            : 'Save storage is unavailable. Progress may not persist; use Settings → Export Save or install Foothold to your Home Screen.';
+        if (this.session?.hud) this.session.hud.showToast(warning);
+        else document.documentElement.dataset.storageWarning = warning;
+      }
+    } else if (result.status === 'saved') {
+      const turso = this.save.settings;
+      const tursoToken = globalThis.sessionStorage?.getItem('foothold.tursoToken') || '';
+      if (turso.tursoEnabled && turso.tursoUrl && tursoToken) {
+        this.tursoSaveQueue = this.tursoSaveQueue
+          .catch(() => {})
+          .then(() => writeTursoSave(turso.tursoUrl, tursoToken, result.save))
+          .catch(() => false);
+      }
     }
-    if (localSaved && turso.tursoEnabled && turso.tursoUrl && tursoToken) {
-      this.tursoSaveQueue = this.tursoSaveQueue
-        .catch(() => {})
-        .then(() => writeTursoSave(turso.tursoUrl, tursoToken, this.save))
-        .catch(() => false);
-    }
-    return localSaved;
+    return result;
+  }
+
+  _showSaveConflictWarning() {
+    const warning = 'A newer save was found in another tab. The latest saved campaign has been restored and the stale progress was not written.';
+    if (this.session?.hud) this.session.hud.showToast(warning);
+    else document.documentElement.dataset.storageWarning = warning;
   }
 
   _initViews() {
@@ -251,6 +325,27 @@ class FootholdApp {
   }
 
   _bindGlobalControls() {
+    window.addEventListener('storage', (event) => {
+      if (event.key !== SAVE_KEY || !event.newValue) return;
+      try {
+        const latest = loadSave();
+        if (this.session?.world && this.session.world.status === 'playing') {
+          this._pendingExternalSave = latest;
+          this.session.setPaused(true, true);
+          this._showSaveConflictWarning();
+          return;
+        }
+        this.save = latest;
+        this._applySettingsToDom();
+        this._updateTitleSummary();
+        if (this.currentScreen === 'orbit') this.orbitView?.show();
+        if (this.currentScreen === 'planet') this.planetView?.show(this.activePlanetId);
+        if (this.currentScreen === 'tech') this.techView?.render();
+      } catch {
+        // Corrupt external writes are left untouched and shown only if the app becomes blocked.
+      }
+    });
+
     // Unlock Web Audio on first gesture anywhere
     const unlockOnce = () => {
       this.audio.unlock();

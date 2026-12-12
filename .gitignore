@@ -1,7 +1,11 @@
 # System, editor, and repository-agent files
 .DS_Store
 .vscode/
-.github/
+/.github/agents/
+/.github/copilot-instructions.md
+/.github/LESSONS_LEARNED.md
+/AGENTS.md
+/LESSONS_LEARNED.md
 
 # Development dependencies and build output
 node_modules/
@@ -9,8 +13,9 @@ dist/
 
 # Tests and browser tooling
 /scripts/
+/tests/
 playwright-report/
-test-results/
+/test-results/
 
 # Local development tool configuration
 package.json

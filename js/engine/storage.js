@@ -4,6 +4,7 @@
 import { isSafeContentId } from './content-id.js';
 
 export const SAVE_KEY = 'foothold.save';
+export const SAVE_RECOVERY_KEY = 'foothold.save.recovery';
 export const CURRENT_SCHEMA_VERSION = 5;
 
 const VALID_DIFFICULTIES = new Set(['settler', 'pioneer', 'veteran']);
@@ -180,6 +181,14 @@ export class UnsupportedSaveVersionError extends Error {
   }
 }
 
+export class CorruptSaveError extends Error {
+  constructor(raw) {
+    super('The browser save could not be parsed or migrated. It has been preserved for recovery.');
+    this.name = 'CorruptSaveError';
+    this.raw = raw;
+  }
+}
+
 export function loadSave(storage = globalThis.localStorage) {
   const raw = storage?.getItem(SAVE_KEY);
   if (!raw) return createDefaultSave();
@@ -187,23 +196,74 @@ export function loadSave(storage = globalThis.localStorage) {
     return migrateSave(JSON.parse(raw));
   } catch (error) {
     if (error instanceof UnsupportedSaveVersionError) throw error;
-    return createDefaultSave();
+    try {
+      storage?.setItem(SAVE_RECOVERY_KEY, raw);
+    } catch {
+      // Recovery storage is best-effort; the original SAVE_KEY remains untouched.
+    }
+    throw new CorruptSaveError(raw);
+  }
+}
+
+export function getSaveRecoveryRaw(storage = globalThis.localStorage) {
+  return storage?.getItem(SAVE_RECOVERY_KEY) || storage?.getItem(SAVE_KEY) || '';
+}
+
+export function resetSaveRecovery(storage = globalThis.localStorage) {
+  try {
+    storage?.removeItem(SAVE_KEY);
+    storage?.removeItem(SAVE_RECOVERY_KEY);
+    return true;
+  } catch {
+    return false;
   }
 }
 
 export function writeSave(save, storage = globalThis.localStorage) {
   try {
     const existingRaw = storage?.getItem(SAVE_KEY);
+    let existingSave = null;
+
     if (existingRaw) {
-      const existing = JSON.parse(existingRaw);
-      if (Number.isInteger(existing?.version) && existing.version > CURRENT_SCHEMA_VERSION) return false;
+      let existing;
+      try {
+        existing = JSON.parse(existingRaw);
+      } catch {
+        return { status: 'corrupt', save: null, existingSave: null };
+      }
+      if (Number.isInteger(existing?.version) && existing.version > CURRENT_SCHEMA_VERSION) {
+        return { status: 'unsupported', save: null, existingSave: null };
+      }
+      try {
+        existingSave = migrateSave(existing);
+      } catch {
+        return { status: 'corrupt', save: null, existingSave: null };
+      }
     }
+
     const clean = migrateSave(save);
+    if (existingSave
+      && finiteTimestamp(clean.updatedAt) < finiteTimestamp(existingSave.updatedAt)) {
+      return { status: 'conflict', save: clean, existingSave };
+    }
+
     storage?.setItem(SAVE_KEY, JSON.stringify(clean));
-    return true;
+    return { status: 'saved', save: clean, existingSave };
   } catch {
-    return false;
+    return { status: 'unavailable', save: null, existingSave: null };
   }
+}
+
+export async function writeSaveLocked(save, storage = globalThis.localStorage) {
+  const locks = globalThis.navigator?.locks;
+  if (locks && typeof locks.request === 'function') {
+    try {
+      return await locks.request('foothold-save-write', { mode: 'exclusive' }, () => writeSave(save, storage));
+    } catch {
+      return { status: 'unavailable', save: null, existingSave: null };
+    }
+  }
+  return writeSave(save, storage);
 }
 
 export function createCredentialFreeSave(save) {

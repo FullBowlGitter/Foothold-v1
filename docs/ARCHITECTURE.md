@@ -2,7 +2,7 @@
 
 ## Persistence
 
-Campaign and settings saves use a versioned `localStorage` payload. The Turso auth token is held in `sessionStorage` rather than the campaign export or cloud payload. When Turso sync is enabled in Settings, the save is also written to a `foothold_saves` table in the configured libSQL database and the cloud save is reconciled by `updatedAt` on boot and before writes. Turso access uses the database's native `/v2/pipeline` HTTPS endpoint. If Turso is unavailable, local saves continue to work.
+Campaign and settings saves use a versioned `localStorage` payload. A newer cross-tab save is adopted immediately by `updatedAt`; active gameplay pauses for review while its ephemeral `World` remains intact, and subsequent persistence merges sector results into the adopted campaign rather than restoring a stale tab copy. The Turso auth token is held in `sessionStorage` rather than the campaign export or cloud payload. When Turso sync is enabled in Settings, the save is also written to a `foothold_saves` table in the configured libSQL database and the cloud save is reconciled by `updatedAt` on boot and before writes. Turso access uses the database's native `/v2/pipeline` HTTPS endpoint. If Turso is unavailable, local saves continue to work.
 
 ## Core Principles
 

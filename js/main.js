@@ -192,9 +192,7 @@ class FootholdApp {
     const result = await writeSaveLocked(this.save);
 
     if (result.status === 'conflict' && result.existingSave) {
-      this.save = result.existingSave;
-      this._applySettingsToDom();
-      this._showSaveConflictWarning();
+      this._adoptExternalSave(result.existingSave, true);
     } else if (result.status === 'corrupt' || result.status === 'unsupported' || result.status === 'unavailable') {
       if (!this._storageWarningShown) {
         this._storageWarningShown = true;
@@ -219,8 +217,30 @@ class FootholdApp {
     return result;
   }
 
+  _adoptExternalSave(latest, pauseSession = false) {
+    if (Number(latest.updatedAt || 0) <= Number(this.save.updatedAt || 0)) return false;
+
+    this.save = latest;
+    this._applySettingsToDom();
+    this._refreshSaveViews();
+    this.settingsModal?.sync();
+
+    if (pauseSession && this.session?.world.status === 'playing') {
+      this.session.setPaused(true, true);
+    }
+    this._showSaveConflictWarning();
+    return true;
+  }
+
+  _refreshSaveViews() {
+    this._updateTitleSummary();
+    if (this.currentScreen === 'orbit') this.orbitView?.show();
+    if (this.currentScreen === 'planet') this.planetView?.show(this.activePlanetId);
+    if (this.currentScreen === 'tech') this.techView?.render();
+  }
+
   _showSaveConflictWarning() {
-    const warning = 'A newer save was found in another tab. The latest saved campaign has been restored and the stale progress was not written.';
+    const warning = 'A newer save was found in another tab. The latest campaign and settings have been restored. Any active sector is preserved in memory and can be resumed safely.';
     if (this.session?.hud) this.session.hud.showToast(warning);
     else document.documentElement.dataset.storageWarning = warning;
   }
@@ -329,19 +349,7 @@ class FootholdApp {
     window.addEventListener('storage', (event) => {
       if (event.key !== SAVE_KEY || !event.newValue) return;
       try {
-        const latest = loadSave();
-        if (this.session?.world && this.session.world.status === 'playing') {
-          this._pendingExternalSave = latest;
-          this.session.setPaused(true, true);
-          this._showSaveConflictWarning();
-          return;
-        }
-        this.save = latest;
-        this._applySettingsToDom();
-        this._updateTitleSummary();
-        if (this.currentScreen === 'orbit') this.orbitView?.show();
-        if (this.currentScreen === 'planet') this.planetView?.show(this.activePlanetId);
-        if (this.currentScreen === 'tech') this.techView?.render();
+        this._adoptExternalSave(loadSave(), true);
       } catch {
         // Corrupt external writes are left untouched and shown only if the app becomes blocked.
       }

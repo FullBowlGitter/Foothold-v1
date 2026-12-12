@@ -112,7 +112,9 @@ export class SettingsModal {
     this.txtIo = getRequiredElement('save-io-text', HTMLTextAreaElement);
     this.elMsg = getRequiredElement('save-io-msg');
 
-    getRequiredElement('btn-settings-close').addEventListener('click', () => this.close());
+    this.closeButton = getRequiredElement('btn-settings-close', HTMLButtonElement);
+    this.closeButton.addEventListener('click', () => this.close());
+    this.el.addEventListener('keydown', (event) => this._onKeyDown(event));
 
     const bindSetting = (el, key) => {
       el.addEventListener('change', () => {
@@ -187,15 +189,67 @@ export class SettingsModal {
   }
 
   open() {
+    if (!this.el.classList.contains('hidden')) return;
     this._confirmReset = false;
+    this._opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.elMsg.textContent = '';
     this.tursoMsg.textContent = '';
     this._syncInputs();
     this.el.classList.remove('hidden');
+
+    const parent = this.el.parentElement;
+    /** @type {{ element: HTMLElement, wasInert: boolean }[]} */
+    this._inertSiblings = [];
+    for (const element of parent?.children || []) {
+      if (!(element instanceof HTMLElement) || element === this.el) continue;
+      this._inertSiblings.push({ element, wasInert: Boolean(element.inert) });
+      element.inert = true;
+    }
+    this.closeButton.focus();
   }
 
   close() {
+    if (this.el.classList.contains('hidden')) return;
     this.el.classList.add('hidden');
+    for (const { element, wasInert } of this._inertSiblings || []) element.inert = wasInert;
+    this._inertSiblings = [];
+    this._opener?.focus();
+    this._opener = null;
+  }
+
+  sync() {
+    this._syncInputs();
+  }
+
+  _onKeyDown(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.close();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+
+    /** @type {HTMLElement[]} */
+    const focusable = [];
+    for (const element of this.el.querySelectorAll('button, input, textarea, select, a[href], [tabindex]:not([tabindex="-1"])')) {
+      if (element instanceof HTMLElement && !element.matches(':disabled') && !element.closest('.hidden')) {
+        focusable.push(element);
+      }
+    }
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+
+    const first = focusable[0];
+    const last = /** @type {HTMLElement} */ (focusable[focusable.length - 1]);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   _syncInputs() {

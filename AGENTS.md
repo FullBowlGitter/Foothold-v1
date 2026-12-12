@@ -2,13 +2,13 @@
 
 ## Start Every Task
 
-1. Read [`.github/LESSONS_LEARNED.md`](./LESSONS_LEARNED.md) and apply any reusable guidance relevant to the task. Add a lesson only when work reveals advice that is broadly useful, actionable, and not already covered here or in project documentation; merge or remove weaker or obsolete lessons instead of accumulating task history, and keep the active list to at most eight one-sentence items.
+1. Read [`LESSONS_LEARNED.md`](./LESSONS_LEARNED.md) and apply any reusable guidance relevant to the task. Add a lesson only when work reveals advice that is broadly useful, actionable, and not already covered here or in project documentation; merge or remove weaker or obsolete lessons instead of accumulating task history, and keep the active list to at most eight one-sentence items.
 2. Inspect `git status --short` and the relevant tracked diff before editing; preserve unrelated working-tree changes. For an explicitly scoped ignored or untracked file, read it directly and compare it with an available baseline because it will not appear in a normal diff.
 3. Identify whether the task affects simulation, UI, content, persistence, offline behaviour, or public documentation.
 4. Read the narrowest relevant source-of-truth documentation:
-   - [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for runtime boundaries, system order, events, and hook APIs.
-   - [`docs/CONTENT_SCHEMA.md`](../docs/CONTENT_SCHEMA.md) for definition fields and validation rules.
-   - [`docs/EXTENDING.md`](../docs/EXTENDING.md) for adding or registering playable content.
+   - [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for runtime boundaries, system order, events, and hook APIs.
+   - [`docs/CONTENT_SCHEMA.md`](./docs/CONTENT_SCHEMA.md) for definition fields and validation rules.
+   - [`docs/EXTENDING.md`](./docs/EXTENDING.md) for adding or registering playable content.
 5. Prefer surgical changes that fit existing modules. Do not refactor unrelated code or weaken checks to obtain a pass.
 
 ## Architecture Constraints
@@ -24,7 +24,7 @@
 ## Public and Development Files
 
 - The public GitHub Pages surface is `index.html`, `manifest.webmanifest`, `icons/`, `css/`, `js/`, `docs/`, `README.md`, and `service-worker.js`.
-- `.github/copilot-instructions.md` and `.github/LESSONS_LEARNED.md` are shared development guidance and intentionally tracked. Other `.github/` files, `tests/`, `scripts/`, `audits/`, `00_projectDocs/`, `node_modules/`, Playwright output, `package.json`, `package-lock.json`, and local tooling configuration are development-only and must remain ignored. Treat `.gitignore` as the source of truth for every path's publication status.
+- `AGENTS.md` and `LESSONS_LEARNED.md` are shared development guidance and intentionally tracked. The entire `.github/` directory is local-only and must always remain ignored, along with `tests/`, `scripts/`, `audits/`, `00_projectDocs/`, `node_modules/`, Playwright output, `package.json`, `package-lock.json`, and local tooling configuration. Treat `.gitignore` as the source of truth for every path's publication status.
 - Never force-add ignored files. Before finishing, inspect `git status --short` and ensure only intended public runtime, documentation, or shared guidance files are candidates for publication.
 - Keep `README.md` user-facing: gameplay, local serving, and customisation links only. Put implementation and development detail in agent guidance or the files under `docs/` instead.
 

@@ -692,6 +692,25 @@ export class Renderer {
         ctx.restore();
       }
 
+      if (!isUndetected && enemy.statuses.size > 0) {
+        ctx.save();
+        ctx.font = `700 ${Math.max(8, Math.floor(ts * 0.22))}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        const symbols = [];
+        if (enemy.statuses.has('burn')) symbols.push('!');
+        if (enemy.statuses.has('slow')) symbols.push('▼');
+        if (enemy.statuses.has('stun')) symbols.push('×');
+        if (enemy.statuses.has('corrode')) symbols.push('◇');
+        if (enemy.statuses.has('reveal')) symbols.push('◎');
+        ctx.fillStyle = 'rgba(9,17,23,0.82)';
+        const statusY = cy - ts * (isBoss ? 0.78 : 0.58);
+        ctx.fillRect(cx - ts * 0.22, statusY - ts * 0.12, ts * 0.44, ts * 0.16);
+        ctx.fillStyle = '#eaf4f8';
+        ctx.fillText(symbols.join(' '), cx, statusY);
+        ctx.restore();
+      }
+
       // Health & Shield bar
       const bw = isBoss ? ts * 1.1 : ts * 0.64;
       const bh = isBoss ? 6 : 4;

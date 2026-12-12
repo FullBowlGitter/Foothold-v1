@@ -58,6 +58,7 @@ class FootholdApp {
     this._autoPausedForPortrait = false;
     /** @type {Promise<unknown>} */
     this.tursoSaveQueue = Promise.resolve();
+    this._titleRaf = null;
   }
 
   async boot() {
@@ -362,6 +363,10 @@ class FootholdApp {
   }
 
   showScreen(name) {
+    if (name !== 'title' && this._titleRaf) {
+      cancelAnimationFrame(this._titleRaf);
+      this._titleRaf = null;
+    }
     if (this.currentScreen === 'orbit') this.orbitView?.hide();
     if (this.currentScreen === 'planet') this.planetView?.hide();
     if (this.currentScreen === 'game' && name !== 'game' && this.session) {
@@ -389,7 +394,7 @@ class FootholdApp {
     }
   }
 
-  _drawTitleBackground() {
+  _drawTitleBackground(time = 0) {
     const c = getRequiredElement('title-bg-canvas', HTMLCanvasElement);
     const rect = c.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -416,7 +421,7 @@ class FootholdApp {
     };
     for (let i = 0; i < 90; i++) {
       const sx = next() * w;
-      const sy = next() * h;
+      const sy = (next() * h + time * (i % 3 === 0 ? 3 : 1)) % h;
       const sr = next() > 0.92 ? 1.4 : 0.55;
       ctx.fillStyle = `rgba(234,244,248,${0.25 + next() * 0.55})`;
       ctx.fillRect(sx, sy, sr, sr);
@@ -441,7 +446,7 @@ class FootholdApp {
     ctx.stroke();
 
     ctx.save();
-    ctx.translate(w * 0.62, h * 0.56);
+    ctx.translate(w * 0.62 + Math.sin(time * 0.22) * 8, h * 0.56 + Math.cos(time * 0.18) * 3);
     ctx.rotate(-0.12);
     ctx.fillStyle = 'rgba(234,244,248,0.92)';
     ctx.beginPath();
@@ -462,9 +467,22 @@ class FootholdApp {
     ctx.ellipse(w * 0.78, h * 0.30, pr * 1.55, pr * 0.48, -0.28, 0, Math.PI * 2);
     ctx.stroke();
 
+    ctx.strokeStyle = 'rgba(234,244,248,0.28)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 5; i++) {
+      const angle = time * (0.08 + i * 0.012) + i * 1.25;
+      const dx = px + Math.cos(angle) * pr * (1.15 + i * 0.12);
+      const dy = py + Math.sin(angle) * pr * (1.15 + i * 0.12);
+      ctx.strokeRect(dx - 2, dy - 1, 4, 2);
+    }
+
     ctx.fillStyle = 'rgba(234,244,248,0.66)';
     ctx.font = '10px monospace';
     ctx.fillText(`MERIDIAN // ORBIT ${String(Math.floor(w)).padStart(4, '0')}`, 18, h - 18);
+
+    if (!this.save.settings.reducedMotion && this.currentScreen === 'title') {
+      this._titleRaf = requestAnimationFrame((now) => this._drawTitleBackground(now / 1000));
+    }
   }
 
   startSector(launchCfg) {

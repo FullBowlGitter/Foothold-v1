@@ -221,10 +221,12 @@ export class OrbitView {
     this._resizeObserver = null;
 
     this._onClickCanvas = this._onClickCanvas.bind(this);
+    this._onKeyDownCanvas = this._onKeyDownCanvas.bind(this);
     this._onResize = this._onResize.bind(this);
     this._renderFrame = this._renderFrame.bind(this);
 
     this.canvas.addEventListener('pointerdown', this._onClickCanvas);
+    this.canvas.addEventListener('keydown', this._onKeyDownCanvas);
     this.btnLand.addEventListener('click', () => {
       if (this.selectedPlanet && isPlanetUnlocked(this.selectedPlanet, this.getSave().unlockedTech)
         && !this.selectedPlanet.comingSoon) {
@@ -292,6 +294,14 @@ export class OrbitView {
       ? 'Coming in M4 / M5'
       : unlocked ? `Open ${p.name} Map` : 'Planet Locked';
 
+    const card = /** @type {HTMLElement|null} */ (this.elName.closest('.side-card'));
+    if (card) {
+      card.dataset.planetState = p.comingSoon ? 'survey' : unlocked ? 'charted' : 'locked';
+      card.classList.remove('planet-chart-transition');
+      void card.offsetWidth;
+      card.classList.add('planet-chart-transition');
+    }
+
     this._drawSelectedPlanet(p);
   }
 
@@ -358,6 +368,19 @@ export class OrbitView {
     ctx.strokeRect(12, h - 28, w * 0.30, 14);
     ctx.fillStyle = atmosphere;
     ctx.fillRect(14, h - 26, w * 0.18, 10);
+  }
+
+  _onKeyDownCanvas(e) {
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    const planets = this.registry.manifest.planets;
+    const index = planets.findIndex((p) => p.id === this.selectedPlanet?.id);
+    const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const next = planets[(index + delta + planets.length) % planets.length];
+    if (!next) return;
+    this.selectedPlanet = this.registry.planets.get(next.id) || next;
+    this._syncCard();
+    this.cb.onUiClick?.();
   }
 
   _onClickCanvas(e) {
@@ -549,9 +572,11 @@ export class PlanetMapView {
     this._resizeObserver = null;
 
     this._onClickCanvas = this._onClickCanvas.bind(this);
+    this._onKeyDownCanvas = this._onKeyDownCanvas.bind(this);
     this._onResize = this._onResize.bind(this);
 
     this.canvas.addEventListener('pointerdown', this._onClickCanvas);
+    this.canvas.addEventListener('keydown', this._onKeyDownCanvas);
     this.elDiffPicker.addEventListener('click', (e) => {
       if (!(e.target instanceof Element)) return;
       const btn = /** @type {HTMLButtonElement|null} */ (
@@ -696,6 +721,19 @@ export class PlanetMapView {
     this.canvas.height = Math.floor(this.h * dpr);
     this.dpr = dpr;
     this.draw();
+  }
+
+  _onKeyDownCanvas(e) {
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    if (!this.sectors.length) return;
+    const index = this.sectors.findIndex((s) => s.id === this.selectedSector?.id);
+    const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    this.selectedSector = this.sectors[(index + delta + this.sectors.length) % this.sectors.length];
+    this.selectedModifiers.clear();
+    this._syncBriefing();
+    this.draw();
+    this.cb.onUiClick?.();
   }
 
   _onClickCanvas(e) {

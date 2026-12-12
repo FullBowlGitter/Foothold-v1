@@ -49,4 +49,5 @@ export default {
     }
     ctx.globalAlpha = 1;
   },
+  visual: { motif: 'ash', terrainProfile: 'lava-ash', decorationDensity: 0.58 },
 };

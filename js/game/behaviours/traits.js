@@ -52,11 +52,11 @@ export const traitBehaviours = {
   },
 
   phasing: {
-    onUpdate(enemy, dt) {
+    onUpdate(enemy, dt, api) {
       enemy.state.phaseTimer = (enemy.state.phaseTimer || 0) + dt;
       if (enemy.state.phaseTimer >= 6.0) {
         enemy.state.phaseTimer = 0;
-        enemy.distance += 3.0;
+        api.teleportAlongRoute(enemy, 3.0);
       }
     },
   },

@@ -6,12 +6,14 @@ import { canTowerAffect, canTowerTarget, selectTarget } from '../combat.js';
 export const attackBehaviours = {
   projectile: {
     fire(tower, target, api) {
+      const projectileDef = api.world.projectiles.get(tower.attack.projectile);
       const p = api.spawnProjectile({
         tower,
         target,
         x: tower.cx,
         y: tower.cy,
-        speed: tower.attack.speed || 12,
+        speed: tower.attack.speed || projectileDef?.speed || 12,
+        radius: projectileDef?.radius || 0.12,
         damage: tower.stats.damage,
         damageType: tower.stats.damageType,
         piercing: Boolean(tower.stats.piercing),
@@ -26,6 +28,7 @@ export const attackBehaviours = {
 
   mortar: {
     fire(tower, target, api) {
+      const projectileDef = api.world.projectiles.get(tower.attack.projectile);
       // Predict slightly ahead along enemy velocity
       const tx = target.x;
       const ty = target.y;
@@ -36,7 +39,8 @@ export const attackBehaviours = {
         targetY: ty,
         x: tower.cx,
         y: tower.cy,
-        speed: tower.attack.speed || 7.5,
+        speed: tower.attack.speed || projectileDef?.speed || 7.5,
+        radius: projectileDef?.radius || 0.16,
         damage: tower.stats.damage,
         damageType: tower.stats.damageType,
         piercing: Boolean(tower.stats.piercing),
@@ -62,15 +66,13 @@ export const attackBehaviours = {
       for (let i = 0; i < maxChains && current; i++) {
         hitSet.add(current.id);
         points.push({ x: current.x, y: current.y });
-        api.damage(current, dmg, tower.stats.damageType, {
-          source: tower,
+        api.towerHit(tower, current, dmg, {
           shieldBonusMult: 1.35,
           piercing: Boolean(tower.stats.piercing),
         });
         if (i === 0 && tower.stats.stunDuration) {
           api.applyStatus(current, 'stun', { duration: tower.stats.stunDuration });
         }
-        tower.def.hooks?.onHit?.(tower, current, api);
 
         // Find next nearest unhit valid target within chainRange
         const nearby = api.world.enemiesInRadius(current.x, current.y, chainRange);
@@ -78,7 +80,7 @@ export const attackBehaviours = {
         let bestDist = Infinity;
         for (const cand of nearby) {
           if (hitSet.has(cand.id) || !cand.alive) continue;
-          if (!canTowerTarget(tower, cand, api._rawWorld)) continue;
+          if (!canTowerTarget(tower, cand, api.world)) continue;
           const d = Math.hypot(cand.x - current.x, cand.y - current.y);
           if (d < bestDist) {
             bestDist = d;
@@ -106,11 +108,10 @@ export const attackBehaviours = {
       const enemies = api.world.enemiesInRadius(tower.cx, tower.cy, tower.effectiveRange);
       let hitAny = false;
       for (const e of enemies) {
-        if (!canTowerTarget(tower, e, api._rawWorld)) continue;
+        if (!canTowerTarget(tower, e, api.world)) continue;
         hitAny = true;
         if (tower.stats.damage > 0) {
-          api.damage(e, tower.stats.damage, tower.stats.damageType, {
-            source: tower,
+          api.towerHit(tower, e, tower.stats.damage, {
             piercing: Boolean(tower.stats.piercing),
           });
         }
@@ -123,7 +124,6 @@ export const attackBehaviours = {
         if (tower.stats.appliesCorrode) {
           api.applyStatus(e, 'corrode', { duration: 4.0 });
         }
-        tower.def.hooks?.onHit?.(tower, e, api);
       }
       if (hitAny) {
         api.addEffect({
@@ -147,13 +147,12 @@ export const attackBehaviours = {
       let hitAny = false;
       const nearby = api.world.enemiesInRadius(tower.cx, tower.cy, tower.effectiveRange);
       for (const enemy of nearby) {
-        if (!canTowerTarget(tower, enemy, api._rawWorld)) continue;
+        if (!canTowerTarget(tower, enemy, api.world)) continue;
         const bearing = Math.atan2(enemy.y - tower.cy, enemy.x - tower.cx);
         const delta = Math.atan2(Math.sin(bearing - angle), Math.cos(bearing - angle));
         if (Math.abs(delta) > halfCone) continue;
         hitAny = true;
-        api.damage(enemy, tower.stats.damage, tower.stats.damageType, { source: tower });
-        tower.def.hooks?.onHit?.(tower, enemy, api);
+        api.towerHit(tower, enemy, tower.stats.damage);
       }
       if (hitAny) {
         tower.angle = angle;
@@ -176,18 +175,16 @@ export const attackBehaviours = {
       const nearby = api.world.enemiesInRadius(tower.cx, tower.cy, tower.effectiveRange);
       let hitAny = false;
       for (const enemy of nearby) {
-        if (!canTowerTarget(tower, enemy, api._rawWorld)) continue;
+        if (!canTowerTarget(tower, enemy, api.world)) continue;
         const ex = enemy.x - tower.cx;
         const ey = enemy.y - tower.cy;
         const along = ex * dx + ey * dy;
         const across = Math.abs(ex * dy - ey * dx);
         if (along < 0 || along > tower.effectiveRange || across > width) continue;
         hitAny = true;
-        api.damage(enemy, tower.stats.damage, tower.stats.damageType, {
-          source: tower,
+        api.towerHit(tower, enemy, tower.stats.damage, {
           piercing: Boolean(tower.stats.piercing),
         });
-        tower.def.hooks?.onHit?.(tower, enemy, api);
       }
       if (hitAny) {
         tower.angle = angle;
@@ -209,9 +206,8 @@ export const attackBehaviours = {
       const radius = tower.stats.cloudRadius || 1.1;
       const targets = api.world.enemiesInRadius(target.x, target.y, radius);
       for (const enemy of targets) {
-        if (!canTowerAffect(tower, enemy, api._rawWorld)) continue;
-        api.damage(enemy, tower.stats.damage, tower.stats.damageType, { source: tower });
-        tower.def.hooks?.onHit?.(tower, enemy, api);
+        if (!canTowerAffect(tower, enemy, api.world)) continue;
+        api.towerHit(tower, enemy, tower.stats.damage);
       }
       tower.angle = Math.atan2(target.y - tower.cy, target.x - tower.cx);
       api.addEffect({
@@ -226,9 +222,9 @@ export const attackBehaviours = {
   beam: {
     tick(tower, dt, api) {
       let target = tower.state.beamTarget;
-      if (!target || !target.alive || !canTowerTarget(tower, target, api._rawWorld)) {
+      if (!target || !target.alive || !canTowerTarget(tower, target, api.world)) {
         const nearby = api.world.enemiesInRadius(tower.cx, tower.cy, tower.effectiveRange);
-        target = selectTarget(tower, nearby, api._rawWorld);
+        target = selectTarget(tower, nearby, api.world);
         if (tower.state.beamTarget !== target) tower.state.lockTime = 0;
         tower.state.beamTarget = target || null;
       }
@@ -248,8 +244,7 @@ export const attackBehaviours = {
           }
         }
         const damage = tower.stats.damage * mult;
-        api.damage(target, damage, damageType, { source: tower, piercing: true });
-        tower.def.hooks?.onHit?.(tower, target, api);
+        api.towerHit(tower, target, damage, { piercing: true, damageType });
         tower.angle = Math.atan2(target.y - tower.cy, target.x - tower.cx);
         api.addEffect({ kind: 'beam', x1: tower.cx, y1: tower.cy, x2: target.x, y2: target.y, damageType, ttl: 0.12, maxTtl: 0.12 });
         api.emit('tower:fired', { tower, damageType });

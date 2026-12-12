@@ -115,6 +115,15 @@ export function validateContent(manifest) {
       }
     }
     if (typeof t.draw !== 'function') push(file, 'draw', 'function(ctx, tower, time)');
+    if (t.visual !== undefined) {
+      if (!isRecord(t.visual)) push(file, 'visual', 'object or undefined');
+      else {
+        for (const field of ['basePalette', 'material']) {
+          if (t.visual[field] !== undefined && typeof t.visual[field] !== 'string') push(file, `visual.${field}`, 'string or undefined');
+        }
+        if (t.visual.tiers !== undefined && (!Array.isArray(t.visual.tiers) || t.visual.tiers.length > 5)) push(file, 'visual.tiers', 'array of tier variants (maximum 5)');
+      }
+    }
     if (t.hooks !== undefined && !isRecord(t.hooks)) push(file, 'hooks', 'object or undefined');
     if (isRecord(t.upgrades)) {
       const upgradeKeys = Object.keys(t.upgrades);
@@ -193,6 +202,14 @@ export function validateContent(manifest) {
     if (e.resist !== undefined && !isRecord(e.resist)) push(file, 'resist', 'damage resistance object');
     if (e.statusResist !== undefined && !isRecord(e.statusResist)) push(file, 'statusResist', 'status resistance object');
     if (typeof e.draw !== 'function') push(file, 'draw', 'function(ctx, enemy, time)');
+    if (e.visual !== undefined) {
+      if (!isRecord(e.visual)) push(file, 'visual', 'object or undefined');
+      else {
+        for (const field of ['sizeClass', 'bodyProfile', 'animationProfile']) {
+          if (e.visual[field] !== undefined && typeof e.visual[field] !== 'string') push(file, `visual.${field}`, 'string or undefined');
+        }
+      }
+    }
     if (e.hooks !== undefined && !isRecord(e.hooks)) push(file, 'hooks', 'object or undefined');
   }
 
@@ -270,6 +287,15 @@ export function validateContent(manifest) {
       }
     }
     if (p.drawTerrain !== undefined && typeof p.drawTerrain !== 'function') push(file, 'drawTerrain', 'function(ctx, grid, palette, rng)');
+    if (p.visual !== undefined) {
+      if (!isRecord(p.visual)) push(file, 'visual', 'object or undefined');
+      else {
+        for (const field of ['motif', 'terrainProfile']) {
+          if (p.visual[field] !== undefined && typeof p.visual[field] !== 'string') push(file, `visual.${field}`, 'string or undefined');
+        }
+        if (p.visual.decorationDensity !== undefined && (!finiteNumber(p.visual.decorationDensity) || p.visual.decorationDensity < 0 || p.visual.decorationDensity > 1)) push(file, 'visual.decorationDensity', 'number from 0 to 1');
+      }
+    }
   }
 
   for (const s of collections.sectors) {
@@ -377,7 +403,7 @@ export function validateContent(manifest) {
         const groupPath = `waves[${waveIndex}].groups[${groupIndex}]`;
         if (!enemyIds.has(group?.enemy)) push(file, `${groupPath}.enemy`, `registered enemy id (unknown "${group?.enemy}")`);
         if (!Number.isInteger(group?.count) || group.count <= 0) push(file, `${groupPath}.count`, 'integer > 0');
-        if (group?.interval !== undefined && (!finiteNumber(group.interval) || group.interval <= 0)) push(file, `${groupPath}.interval`, 'finite number > 0');
+        if (group?.interval !== undefined && (!finiteNumber(group.interval) || group.interval < 0.05)) push(file, `${groupPath}.interval`, 'finite number >= 0.05');
         if (group?.startDelay !== undefined && (!finiteNumber(group.startDelay) || group.startDelay < 0)) push(file, `${groupPath}.startDelay`, 'finite number >= 0');
         if (!pathIds.has(group?.path)) push(file, `${groupPath}.path`, `sector path id (unknown "${group?.path}")`);
         const enemy = enemyMap.get(group?.enemy);
@@ -388,12 +414,49 @@ export function validateContent(manifest) {
     });
   }
 
+  const techMap = new Map(collections.tech.filter((n) => isRecord(n)).map((n) => [n.id, n]));
+  const visitPrerequisites = (id, stack, visited) => {
+    if (stack.has(id)) return true;
+    if (visited.has(id)) return false;
+    const node = techMap.get(id);
+    if (!node) return false;
+    stack.add(id);
+    for (const requiredId of asArray(node.requires)) {
+      if (visitPrerequisites(requiredId, stack, visited)) return true;
+    }
+    stack.delete(id);
+    visited.add(id);
+    return false;
+  };
+  for (const node of collections.tech) {
+    if (isRecord(node) && visitPrerequisites(node.id, new Set(), new Set())) {
+      push('js/content/tech/index.js', `${node.id}.requires`, 'prerequisite graph with no cycles');
+    }
+  }
+
+  const sectorMap = new Map(collections.sectors.filter((s) => isRecord(s)).map((s) => [s.id, s]));
+  const visitSectorPrerequisites = (id, stack, visited) => {
+    if (stack.has(id)) return true;
+    if (visited.has(id)) return false;
+    const sector = sectorMap.get(id);
+    if (!sector) return false;
+    stack.add(id);
+    for (const requiredId of asArray(sector.requires)) {
+      if (visitSectorPrerequisites(requiredId, stack, visited)) return true;
+    }
+    stack.delete(id);
+    visited.add(id);
+    return false;
+  };
   for (const s of collections.sectors) {
     const file = `js/content/planets/${s?.planet || 'unknown'}/sectors/${s?.id || 'unknown'}.js`;
     if (s?.requires !== undefined && !Array.isArray(s.requires)) push(file, 'requires', 'array of sector ids');
     for (const requiredId of asArray(s?.requires)) {
       if (!sectorIds.has(requiredId)) push(file, 'requires', `existing sector id (unknown "${requiredId}")`);
       else if (requiredId === s.id) push(file, 'requires', 'different sector id (self-reference not allowed)');
+    }
+    if (isRecord(s) && visitSectorPrerequisites(s.id, new Set(), new Set())) {
+      push(file, 'requires', 'prerequisite graph with no cycles');
     }
   }
 

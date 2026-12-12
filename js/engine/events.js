@@ -4,6 +4,8 @@
 export class EventBus {
   constructor() {
     this._listeners = new Map();
+    this._emitting = 0;
+    this._pending = null;
   }
 
   /**
@@ -32,9 +34,9 @@ export class EventBus {
   emit(event, payload) {
     const set = this._listeners.get(event);
     if (!set) return;
-    for (const fn of [...set]) {
-      fn(payload);
-    }
+    this._emitting++;
+    for (const fn of set) fn(payload);
+    this._emitting--;
   }
 
   clear() {

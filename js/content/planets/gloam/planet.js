@@ -57,4 +57,5 @@ export default {
       ctx.fill();
     }
   },
+  visual: { motif: 'glass', terrainProfile: 'crystal-dark', decorationDensity: 0.54 },
 };

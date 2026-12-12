@@ -18,6 +18,7 @@ import { isEnemyVisible } from './game/combat.js';
 import { TechTreeView, SettingsModal } from './ui/menus.js';
 
 import { getRequiredContext, getRequiredElement } from './engine/dom.js';
+import { escapeHtml, formatStars } from './ui/dom.js';
 
 /** @typedef {typeof import('./content/towers/pulse-turret.js').default} TowerDefinition */
 /** @typedef {ReturnType<typeof import('./game/entities.js').createTower>} TowerEntity */
@@ -53,6 +54,8 @@ class FootholdApp {
     this.prevScreenForTech = 'orbit';
     this.activePlanetId = this.save.lastPlanetId;
     this.session = null;
+    this._storageWarningShown = false;
+    this._autoPausedForPortrait = false;
     /** @type {Promise<unknown>} */
     this.tursoSaveQueue = Promise.resolve();
   }
@@ -105,7 +108,7 @@ class FootholdApp {
     const screen = getRequiredElement('screen-error');
     const list = getRequiredElement('error-list');
     list.innerHTML = errors
-      .map((err) => `<li><strong>${err.file}</strong> → <code>${err.field}</code>: expected ${err.expected}</li>`)
+      .map((err) => `<li><strong>${escapeHtml(err.file)}</strong> → <code>${escapeHtml(err.field)}</code>: expected ${escapeHtml(err.expected)}</li>`)
       .join('');
     screen.classList.remove('hidden');
   }
@@ -132,6 +135,12 @@ class FootholdApp {
     const localSaved = writeSave(this.save);
     const turso = this.save.settings;
     const tursoToken = globalThis.sessionStorage?.getItem('foothold.tursoToken') || '';
+    if (!localSaved && !this._storageWarningShown) {
+      this._storageWarningShown = true;
+      const warning = 'Save storage is unavailable. Progress may not persist; use Settings → Export Save or install Foothold to your Home Screen.';
+      if (this.session?.hud) this.session.hud.showToast(warning);
+      else document.documentElement.dataset.storageWarning = 'Save storage is unavailable. Use Settings → Export Save or install to the Home Screen.';
+    }
     if (localSaved && turso.tursoEnabled && turso.tursoUrl && tursoToken) {
       this.tursoSaveQueue = this.tursoSaveQueue
         .catch(() => {})
@@ -293,17 +302,28 @@ class FootholdApp {
     window.addEventListener('resize', () => {
       const portraitPhone = window.innerWidth <= 560 && window.innerHeight > window.innerWidth;
       if (portraitPhone && this.session && !this.session.paused && this.session.world.status === 'playing') {
+        this._autoPausedForPortrait = true;
         this.session.setPaused(true, true);
+      } else if (!portraitPhone && this._autoPausedForPortrait) {
+        this._autoPausedForPortrait = false;
+        if (this.session?.world.status === 'playing') this.session.openPauseModalForRotate();
       }
     });
   }
 
   _updateTitleSummary() {
     const el = getRequiredElement('title-progress-summary');
-    if (!this.registry) return;
-    const sectors = this.registry.sectorsByPlanet('keplers-rest');
-    const secured = sectors.filter((s) => (this.save.sectors[s.id]?.stars || 0) >= 1).length;
-    const stars = sectors.reduce((sum, s) => sum + (this.save.sectors[s.id]?.stars || 0), 0);
+    const registry = this.registry;
+    if (!registry) return;
+    const playablePlanets = registry.manifest.planets.filter((planet) => !planet.comingSoon);
+    const sectors = /** @type {Array<{id: string}>} */ (playablePlanets.flatMap((planet) => registry.sectorsByPlanet(planet.id)));
+    const sectorRecords = /** @type {Record<string, {stars?: number}>} */ (this.save.sectors || {});
+    const getStars = (sectorId) => {
+      const record = sectorRecords[sectorId];
+      return record ? (record.stars || 0) : 0;
+    };
+    const secured = sectors.filter((s) => getStars(s.id) >= 1).length;
+    const stars = sectors.reduce((sum, s) => sum + getStars(s.id), 0);
     if (secured > 0 || this.save.researchData > 0) {
       el.textContent = `Campaign: ${secured}/${sectors.length} sectors · ${stars} ★ · ${this.save.researchData} RD`;
     } else {
@@ -552,7 +572,7 @@ class GameSession {
   }
 
   applySettings(settings) {
-    this.world.waves.waitBetweenWaves = Boolean(settings.waitBetweenWaves);
+    this.world.setWaitBetweenWaves(settings.waitBetweenWaves);
     this.renderer.setPreferences({
       colorblind: settings.colorblind,
       reducedMotion: settings.reducedMotion,
@@ -614,6 +634,13 @@ class GameSession {
     this.modalPause.classList.toggle('hidden', !(paused && showModal));
   }
 
+  openPauseModalForRotate() {
+    this.paused = true;
+    this.loop.setPaused(true);
+    getRequiredElement('pause-sector-label').textContent = `${this.planet.name} — ${this.sector.name}`;
+    this.modalPause.classList.remove('hidden');
+  }
+
   _callWave() {
     if (this.paused || this.world.status !== 'playing') return;
     const beforeIndex = this.world.waves.currentWaveIndex;
@@ -642,7 +669,7 @@ class GameSession {
     if (!this.world.abilities.isReady(ab.id)) return;
     this._cancelPlacement();
     if (ab.targeting === 'instant') {
-      this.world.abilities.activate(ab.id, null, this.world._api);
+      this.world.activateAbility(ab.id, null);
       this.hud.showToast(`${ab.name} deployed!`);
     } else {
       this.uiState.targetingAbility = ab;
@@ -650,7 +677,8 @@ class GameSession {
     }
   }
 
-  _beginPlacingTower(def, _pointerEvent = null) {
+  /** @param {PointerEvent|null} pointerEvent */
+  _beginPlacingTower(def, pointerEvent = null) {
     this.uiState.targetingAbility = null;
     this.uiState.selectedTower = null;
     this.uiState.selectedEnemy = null;
@@ -664,6 +692,7 @@ class GameSession {
     this.uiState.ghostTile = null;
     this.buildPanel.syncSelection(def.id);
     this.buildPanel.syncPlacementBar(def, null, false);
+    if (pointerEvent?.pointerId !== undefined) this.input.beginExternalDrag(pointerEvent);
     this.app.audio.play('ui:click');
   }
 
@@ -718,7 +747,7 @@ class GameSession {
     // 1. Orbital ability targeting
     if (this.uiState.targetingAbility) {
       const ab = this.uiState.targetingAbility;
-      this.world.abilities.activate(ab.id, { x: wx, y: wy }, this.world._api);
+      this.world.activateAbility(ab.id, { x: wx, y: wy });
       this.uiState.targetingAbility = null;
       this.uiState.abilityCursor = null;
       return;
@@ -816,21 +845,16 @@ class GameSession {
 
   _handleDebugAction(act, btn) {
     if (act === 'credits') {
-      this.world.economy.addCredits(500);
-      this.world.emit('credits:changed', { credits: this.world.economy.credits, delta: 500 });
+      this.world.debugGrantCredits(500);
     } else if (act === 'skip') {
-      for (const e of this.world.enemies) e.alive = false;
-      this.world.enemies.length = 0;
-      this.world.waves.activeGroups = [];
-      if (this.world.waves.canCallEarly(this.world)) {
-        this.world.waves.callNextWave(this.world);
-      }
+      this.world.debugSkipWave();
     } else if (act === 'spawn') {
       const firstPath = this.sector.paths[0].id;
-      this.world.spawnEnemy(this.planet.enemies[0] || 'skitterling', firstPath, 0, 1);
+      const enemyId = this.sector.waves[0]?.groups[0]?.enemy || this.planet.enemies[0];
+      if (enemyId) this.world.spawnEnemy(enemyId, firstPath, 0, 1);
     } else if (act === 'god') {
-      this.world.godMode = !this.world.godMode;
-      btn.textContent = `God: ${this.world.godMode ? 'On' : 'Off'}`;
+      const enabled = this.world.debugToggleGodMode();
+      btn.textContent = `God: ${enabled ? 'On' : 'Off'}`;
     }
   }
 
@@ -853,13 +877,13 @@ class GameSession {
     this.app.persistSave();
 
     getRequiredElement('end-title').textContent = 'Sector Secured!';
-    getRequiredElement('end-stars').textContent = '★'.repeat(res.stars) + '☆'.repeat(3 - res.stars);
+    getRequiredElement('end-stars').textContent = formatStars(res.stars);
     getRequiredElement('end-subtitle').textContent = `${this.sector.name} holds against the native threat.`;
     getRequiredElement('end-stats').innerHTML = `
       <div class="info-stat"><span>Integrity</span><strong>${res.integrityRemaining}/${res.integrityMax}</strong></div>
       <div class="info-stat"><span>Score</span><strong>${res.score}</strong></div>
       <div class="info-stat"><span>Research Data</span><strong>+${rdAward} RD</strong></div>
-      <div class="info-stat"><span>Difficulty</span><strong>${res.difficulty}</strong></div>
+      <div class="info-stat"><span>Difficulty</span><strong>${escapeHtml(res.difficulty)}</strong></div>
     `;
 
     const sectors = this.app.registry.sectorsByPlanet(this.planet.id);
@@ -873,7 +897,7 @@ class GameSession {
     this.loop.setPaused(true);
     this.app.audio.play('defeat');
     getRequiredElement('end-title').textContent = 'Outpost Overrun';
-    getRequiredElement('end-stars').textContent = '☆☆☆';
+    getRequiredElement('end-stars').textContent = formatStars(0);
     getRequiredElement('end-subtitle').textContent = `Perimeter breached on Wave ${res.wave}. Adjust tower mix or invest Research Data.`;
     getRequiredElement('end-stats').innerHTML = `
       <div class="info-stat"><span>Reached Wave</span><strong>${res.wave}/${this.world.waves.totalWaves}</strong></div>

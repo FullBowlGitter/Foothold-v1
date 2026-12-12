@@ -26,7 +26,7 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
   const maxStacks = opts.maxStacks ?? def?.maxStacks ?? 5;
   const existing = target.statuses.get(statusId);
 
-  if (statusId === 'slow') {
+  if (statusId === 'slow' || def?.stacking === 'strongest') {
     const effStrength = strength * (1 - resist * 0.5);
     if (!existing) {
       target.statuses.set(statusId, { id: statusId, strength: effStrength, remaining: duration, stacks: 1 });
@@ -39,9 +39,11 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
     return true;
   }
 
-  if (statusId === 'corrode') {
+  if (statusId === 'corrode' || def?.stacking === 'stack') {
     if (!existing) {
-      target.statuses.set(statusId, { id: statusId, strength, remaining: duration, stacks: 1, maxStacks });
+      target.statuses.set(statusId, { id: statusId, strength, remaining: duration, stacks: 1, maxStacks,
+        armourDeltaPerStack: def?.armourDeltaPerStack,
+        resistDeltaPerStack: def?.resistDeltaPerStack });
     } else {
       existing.stacks = Math.min(maxStacks, existing.stacks + 1);
       existing.remaining = Math.max(existing.remaining, duration);
@@ -72,7 +74,10 @@ export function getMarkedResistDelta(enemy) {
 export function getCorrodeModifiers(enemy) {
   const corr = enemy.statuses.get('corrode');
   if (!corr) return { armourDelta: 0, resistDelta: 0 };
-  return { armourDelta: corr.stacks * 1.5, resistDelta: corr.stacks * 0.08 };
+  return {
+    armourDelta: corr.stacks * (corr.armourDeltaPerStack ?? 1.5),
+    resistDelta: corr.stacks * (corr.resistDeltaPerStack ?? 0.08),
+  };
 }
 
 export function tickStatuses(enemy, dt, api) {

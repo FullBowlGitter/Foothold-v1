@@ -103,7 +103,11 @@ export class BuildPanel {
       this.btnConfirm.disabled = true;
     } else if (valid) {
       const ch = this.world.grid[ghostTile.y]?.[ghostTile.x];
-      const bonusNote = ch === '^' ? ' (+15% range)' : ch === '*' && placingDef.id === 'fabricator' ? ' (2× income!)' : '';
+      const bonusNote = ch === '^'
+        ? ' (+15% range)'
+        : ch === '*' && placingDef.attack?.type === 'economy'
+          ? ' (2× income!)'
+          : '';
       this.elPlacementStatus.textContent = `${placingDef.name}${bonusNote}`;
       this.btnConfirm.disabled = false;
     } else {

@@ -4,7 +4,7 @@
 
 import { EventBus } from '../engine/events.js';
 import { RNG } from '../engine/rng.js';
-import { ObjectPool, SpatialHash, createEnemy, createOutpost, createTower, resetEntityIds } from './entities.js';
+import { ObjectPool, SpatialHash, computeTowerEffectiveRange, createEnemy, createOutpost, createTower, resetEntityIds } from './entities.js';
 import { buildRoutes, getRoute, sampleRoute } from './pathing.js';
 import { canTowerAffect, resolveDamage, selectTarget } from './combat.js';
 import { applyStatus, getSpeedMultiplier, tickStatuses } from './status.js';
@@ -115,7 +115,7 @@ export class World {
     this.routes = built.routes;
     this.pathTiles = built.pathTiles;
     this.occupiedTiles = new Map();       // "x,y" -> tower
-    this.blockedDynamicTiles = new Set(); // hazard foliage, etc.
+    this.blockedDynamicTiles = new Map(); // hazard foliage, etc.
 
     // Entities & Pools
     this.outposts = sector.outposts.map(createOutpost);
@@ -136,7 +136,7 @@ export class World {
       active: false,
       x: 0, y: 0, prevX: 0, prevY: 0,
       target: null, targetX: 0, targetY: 0,
-      speed: 10, damage: 5, damageType: 'kinetic',
+      speed: 10, damage: 5, damageType: 'kinetic', radius: 0.12,
       piercing: false, splashRadius: 0, status: null, homing: true,
       tower: null,
     }), 128);
@@ -216,6 +216,41 @@ export class World {
     return Boolean(def) && isDefinitionUnlocked(def, this.unlockedTech);
   }
 
+  activateAbility(abilityId, targetPos) {
+    return this.abilities.activate(abilityId, targetPos, this._api);
+  }
+
+  setTargetingMode(tower, mode) {
+    const allowed = ['first', 'last', 'strongest', 'weakest', 'closest'];
+    if (!tower || !allowed.includes(mode)) return false;
+    tower.targetingMode = mode;
+    return true;
+  }
+
+  setWaitBetweenWaves(enabled) {
+    this.waves.waitBetweenWaves = Boolean(enabled);
+  }
+
+  debugGrantCredits(amount) {
+    const credits = Math.max(0, Math.floor(Number(amount) || 0));
+    if (credits <= 0) return 0;
+    this.economy.addCredits(credits);
+    this.emit('credits:changed', { credits: this.economy.credits, delta: credits });
+    return credits;
+  }
+
+  debugSkipWave() {
+    for (const enemy of this.enemies) enemy.alive = false;
+    this.enemies.length = 0;
+    this.waves.activeGroups = [];
+    if (this.waves.canCallEarly(this)) this.waves.callNextWave(this);
+  }
+
+  debugToggleGodMode() {
+    this.godMode = !this.godMode;
+    return this.godMode;
+  }
+
   canPlaceTower(def, gx, gy) {
     if (!def || !this.isTowerUnlocked(def) || !this.economy.canAfford(def.cost)) return false;
     const [w, h] = def.size || [1, 1];
@@ -285,9 +320,16 @@ export class World {
     this.economy.spend(chosen.cost);
     tower.totalSpent += chosen.cost;
     tower.tier = chosen.tier;
+    tower.visual.tier = chosen.tier;
+    tower.visual.upgradeKey = chosen.name;
+    if (chosen.tier === 2) tower.visual.branchKey = chosen.name;
     if (chosen.tier === 3) {
       tower.specializationId = chosen.index;
       tower.specializationName = chosen.name;
+      tower.visual.branchIndex = chosen.index;
+      tower.visual.branchKey = chosen.name;
+    } else if (chosen.tier >= 4) {
+      tower.visual.branchIndex = tower.specializationId ?? tower.visual.branchIndex ?? 0;
     }
     if (chosen.tier >= 3) {
       tower.branchName = tower.specializationName || chosen.name;
@@ -379,8 +421,7 @@ export class World {
       }
     }
     for (const t of this.towers) {
-      const baseRange = t.stats.range || 0;
-      t.effectiveRange = baseRange * (t.isHighGround ? (this.techBonuses.highGroundRangeMult || 1.15) : 1) * t.rangeBuff;
+      t.effectiveRange = computeTowerEffectiveRange(t.def, t.tileChar, this.techBonuses, t.rangeBuff, t.stats);
     }
   }
 
@@ -448,10 +489,17 @@ export class World {
       get rows() { return world.rows; },
       get grid() { return world.grid; },
       get outposts() { return world.outposts; },
+      get salvageZones() { return world.salvageZones; },
+      get hazards() { return world.hazards; },
       get techBonuses() { return world.techBonuses; },
       get towers() { return world.towers; },
+      get enemies() { return world.enemies; },
+      get projectiles() { return world.registry.projectiles; },
       enemiesInRadius(x, y, r) {
-        return world.spatialHash.queryCircle(x, y, r, []);
+        return world.spatialHash.queryCircle(x, y, r, world._queryBuf);
+      },
+      isDetectedAt(x, y, trait) {
+        return world.isDetectedAt(x, y, trait);
       },
       isTileFreeForHazard(x, y) {
         const ch = world.grid[y]?.[x];
@@ -461,7 +509,6 @@ export class World {
     };
 
     return {
-      _rawWorld: world,
       world: readOnlyWorld,
       get time() { return world.time; },
       rng: () => world.rng.next(),
@@ -472,6 +519,21 @@ export class World {
         }
       },
       damage: (target, amount, type, opts = {}) => world.applyDamage(target, amount, type, opts),
+      towerHit: (tower, target, rawDamage, opts = {}) => world.resolveTowerHit(tower, target, rawDamage, opts),
+      teleportAlongRoute: (enemy, deltaDistance) => {
+        if (!enemy) return false;
+        enemy.distance = Math.max(0, enemy.distance + deltaDistance);
+        const route = getRoute(world, enemy);
+        const sample = sampleRoute(route, enemy.distance);
+        enemy.x = sample.x;
+        enemy.y = sample.y;
+        enemy.angle = sample.angle;
+        enemy.progress = sample.progress;
+        enemy.prevX = enemy.x;
+        enemy.prevY = enemy.y;
+        world.spatialHash.insert(enemy);
+        return !sample.finished;
+      },
       applyStatus: (target, id, opts = {}) => applyStatus(target, id, opts, world.registry.statuses),
       spawn: (enemyId, pathId, atProgress = 0) => world.spawnEnemy(enemyId, pathId, atProgress, world.waves.getWaveHpMultiplier(world.waves.currentWaveIndex)),
       addCredits: (amount, x, y) => {
@@ -500,6 +562,7 @@ export class World {
         p.targetX = cfg.target ? cfg.target.x : cfg.targetX;
         p.targetY = cfg.target ? cfg.target.y : cfg.targetY;
         p.speed = cfg.speed;
+        p.radius = cfg.radius || 0.12;
         p.damage = cfg.damage;
         p.damageType = cfg.damageType;
         p.piercing = Boolean(cfg.piercing);
@@ -529,9 +592,8 @@ export class World {
         tower.rateBuff = (tower.rateBuff || 1) * mult;
       },
       clearDynamicBlocksInRadius: (x, y, radius) => {
-        for (const key of [...world.blockedDynamicTiles]) {
-          const [bx, by] = key.split(',').map(Number);
-          if (Math.hypot(bx - x, by - y) <= radius) world.blockedDynamicTiles.delete(key);
+        for (const [key, tile] of [...world.blockedDynamicTiles.entries()]) {
+          if (Math.hypot(tile.x - x, tile.y - y) <= radius) world.blockedDynamicTiles.delete(key);
         }
       },
       stealCredits: (amount) => {
@@ -550,10 +612,23 @@ export class World {
       },
       toggleDynamicBlock: (x, y, blocked) => {
         const key = `${x},${y}`;
-        if (blocked) world.blockedDynamicTiles.add(key);
+        if (blocked) world.blockedDynamicTiles.set(key, { x, y });
         else world.blockedDynamicTiles.delete(key);
       },
     };
+  }
+
+  resolveTowerHit(tower, target, rawDamage, opts = {}) {
+    if (!tower || !target || !target.alive) return 0;
+    let damage = rawDamage;
+    const before = tower.def.hooks?.onBeforeHit;
+    if (typeof before === 'function') {
+      const modified = before(tower, target, this._api, damage);
+      if (typeof modified === 'number' && Number.isFinite(modified)) damage = modified;
+    }
+    const dealt = this.applyDamage(target, damage, opts.damageType || tower.stats.damageType, { ...opts, source: tower });
+    tower.def.hooks?.onHit?.(tower, target, this._api, dealt);
+    return dealt;
   }
 
   applyDamage(enemy, raw, type, opts = {}) {
@@ -791,9 +866,12 @@ export class World {
       const hits = this.spatialHash.queryCircle(p.x, p.y, p.splashRadius, this._queryBuf);
       for (const e of hits) {
         if (p.tower && !canTowerAffect(p.tower, e, this)) continue;
-        this.applyDamage(e, p.damage, p.damageType, { source: p.tower, piercing: p.piercing });
+        if (p.tower) {
+          this.resolveTowerHit(p.tower, e, p.damage, { piercing: p.piercing });
+        } else {
+          this.applyDamage(e, p.damage, p.damageType, { piercing: p.piercing });
+        }
         if (p.status) applyStatus(e, p.status.id, p.status, this.registry.statuses);
-        p.tower?.def.hooks?.onHit?.(p.tower, e, this._api);
       }
       this.effects.push({
         kind: 'blast',
@@ -805,10 +883,11 @@ export class World {
         maxTtl: 0.24,
       });
     } else if (p.target && p.target.alive) {
-      let dmg = p.damage;
-      const hookResult = p.tower?.def.hooks?.onHit?.(p.tower, p.target, this._api, dmg);
-      if (typeof hookResult === 'number') dmg = hookResult;
-      this.applyDamage(p.target, dmg, p.damageType, { source: p.tower, piercing: p.piercing });
+      if (p.tower) {
+        this.resolveTowerHit(p.tower, p.target, p.damage, { piercing: p.piercing });
+      } else {
+        this.applyDamage(p.target, p.damage, p.damageType, { piercing: p.piercing });
+      }
       if (p.status) applyStatus(p.target, p.status.id, p.status, this.registry.statuses);
     }
   }

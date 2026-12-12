@@ -53,6 +53,20 @@ export class InputController {
     window.removeEventListener('blur', this._onBlur);
   }
 
+  beginExternalDrag(pointerEvent) {
+    if (!pointerEvent) return;
+    this._pointers.set(pointerEvent.pointerId, {
+      startX: pointerEvent.clientX,
+      startY: pointerEvent.clientY,
+      x: pointerEvent.clientX,
+      y: pointerEvent.clientY,
+      type: pointerEvent.pointerType || 'touch',
+      moved: false,
+    });
+    const pos = this._getAdjustedWorld(pointerEvent, true);
+    this.handlers.onPointerHover?.(pos.wx, pos.wy, pointerEvent.pointerType || 'touch');
+  }
+
   _clearLongPress() {
     if (this._longPressTimer !== null) {
       clearTimeout(this._longPressTimer);
@@ -150,6 +164,12 @@ export class InputController {
     const ptr = this._pointers.get(e.pointerId);
     this._pointers.delete(e.pointerId);
 
+    try {
+      if (this.canvas.hasPointerCapture?.(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
+    } catch {
+      // Pointer capture may already have ended after an off-canvas release.
+    }
+
     if (this._pointers.size < 2) {
       this._pinchDist = 0;
       this._panMid = null;
@@ -158,6 +178,10 @@ export class InputController {
     if (!ptr || this._longPressFired) return;
 
     const isPlacing = this.handlers.isPlacing?.();
+    const rect = this.canvas.getBoundingClientRect();
+    const insideCanvas = e.clientX >= rect.left && e.clientX <= rect.right
+      && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    if (!insideCanvas) return;
     const pos = this._getAdjustedWorld(e, isPlacing);
     // Tap or drag-release on canvas
     if (!ptr.moved || isPlacing) {

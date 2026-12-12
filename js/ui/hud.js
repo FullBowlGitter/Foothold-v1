@@ -57,8 +57,8 @@ export class HudController {
         this.syncResources();
         this.showToast(`Wave ${waveNumber} cleared (+${bonus} CR)`);
       }),
-      bus.on('boss:phase', () => {
-        this.showToast('WARNING: Mire Colossus enraged!');
+      bus.on('boss:phase', ({ enemy, phase }) => {
+        this.showToast(`WARNING: ${enemy?.def?.name || 'Sovereign'} entered Phase ${phase}!`);
       }),
       bus.on('hazard:triggered', ({ message }) => {
         this.showToast(message);
@@ -179,7 +179,12 @@ export class HudController {
       btn.className = 'ability-btn';
       btn.dataset.ability = ab.id;
       btn.title = ab.description;
-      btn.innerHTML = `<strong>${ab.shortName || ab.name}</strong><span class="ab-cd small">READY</span>`;
+      const label = document.createElement('strong');
+      label.textContent = ab.shortName || ab.name;
+      const cooldown = document.createElement('span');
+      cooldown.className = 'ab-cd small';
+      cooldown.textContent = 'READY';
+      btn.replaceChildren(label, cooldown);
       btn.addEventListener('click', () => this.cb.onSelectAbility(ab));
       this.elAbilities.appendChild(btn);
     }

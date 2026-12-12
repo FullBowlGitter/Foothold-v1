@@ -56,4 +56,5 @@ export default {
     }
     void palette;
   },
+  visual: { motif: 'ice', terrainProfile: 'frost-cracks', decorationDensity: 0.68 },
 };

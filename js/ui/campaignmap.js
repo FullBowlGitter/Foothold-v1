@@ -3,6 +3,8 @@
 
 import { getRequiredContext, getRequiredElement } from '../engine/dom.js';
 import { isPlanetUnlocked } from '../game/unlocks.js';
+import { formatStars } from './dom.js';
+import { withAlpha } from '../engine/renderer.js';
 function appendStatChip(container, text) {
   const chip = document.createElement('span');
   chip.className = 'stat-chip';
@@ -31,7 +33,9 @@ export class OrbitView {
     this.elStats = getRequiredElement('orbit-planet-stats');
     this.btnLand = getRequiredElement('btn-orbit-land', HTMLButtonElement);
 
-    this.selectedPlanet = registry.planets.get('keplers-rest') || registry.manifest.planets[0];
+    this.selectedPlanet = registry.manifest.planets.find((planet) => !planet.comingSoon)
+      ? registry.planets.get(registry.manifest.planets.find((planet) => !planet.comingSoon).id)
+      : registry.manifest.planets[0];
     this._nodeHits = [];
     this._raf = null;
     this._time = 0;
@@ -311,7 +315,7 @@ export class PlanetMapView {
     const unlocked = isSectorUnlocked(s, save);
 
     this.elName.textContent = s.name;
-    this.elStars.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    this.elStars.textContent = formatStars(stars);
     this.elDesc.textContent = unlocked
       ? s.description
       : `Locked — secure ${s.requires.map((r) => this.registry.sectors.get(r)?.name || r).join(' & ')} first.`;
@@ -331,7 +335,12 @@ export class PlanetMapView {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `mod-toggle ${this.selectedModifiers.has(m.id) ? 'active' : ''}`;
-        btn.innerHTML = `<div><strong>${m.name}</strong><div class="small muted">${m.description}</div></div>`;
+        const name = document.createElement('strong');
+        name.textContent = m.name;
+        const description = document.createElement('div');
+        description.className = 'small muted';
+        description.textContent = m.description;
+        btn.replaceChildren(name, description);
         btn.addEventListener('click', () => {
           if (this.selectedModifiers.has(m.id)) this.selectedModifiers.delete(m.id);
           else this.selectedModifiers.add(m.id);
@@ -419,7 +428,7 @@ export class PlanetMapView {
         const req = this.registry.sectors.get(reqId);
         if (!req) continue;
         const src = posOf(req);
-        ctx.strokeStyle = unlocked ? pal.accent + 'aa' : 'rgba(142, 169, 184, 0.28)';
+        ctx.strokeStyle = unlocked ? withAlpha(pal.accent, 0.67) : 'rgba(142, 169, 184, 0.28)';
         ctx.lineWidth = unlocked ? 2.5 : 1.5;
         ctx.setLineDash(unlocked ? [] : [6, 6]);
         ctx.beginPath();
@@ -468,7 +477,7 @@ export class PlanetMapView {
       if (stars > 0) {
         ctx.fillStyle = '#ffb84d';
         ctx.font = '12px sans-serif';
-        ctx.fillText('★'.repeat(stars) + '☆'.repeat(3 - stars), x, y - 22);
+        ctx.fillText(formatStars(stars), x, y - 22);
       }
 
       this._nodeHits.push({ sector: s, x, y });

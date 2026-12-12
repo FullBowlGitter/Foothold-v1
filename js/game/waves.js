@@ -28,9 +28,8 @@ export class WaveManager {
 
   /** @param {{getAliveEnemyCount: () => number}|null} [world] */
   canCallEarly(world = null) {
-    const canAdvanceState = this.state === 'prep'
-      || (this.state === 'clearing' && world && world.getAliveEnemyCount() === 0);
-    return canAdvanceState && this.currentWaveIndex + 1 < this.totalWaves;
+    void world;
+    return this.state === 'prep' && this.currentWaveIndex + 1 < this.totalWaves;
   }
 
   /** @param {{getAliveEnemyCount: () => number}|null} [world] */
@@ -92,14 +91,18 @@ export class WaveManager {
 
     this.state = 'spawning';
     this.waveTime = 0;
-    this.activeGroups = waveDef.groups.map((g) => ({
-      enemy: g.enemy,
-      remaining: g.count,
-      interval: g.interval ?? 0.9,
-      startDelay: g.startDelay ?? 0,
-      path: g.path || this.sector.paths[0].id,
-      nextSpawnAt: g.startDelay ?? 0,
-    }));
+    this.activeGroups = waveDef.groups.map((g) => {
+      const interval = Math.max(0.05, Number(g.interval ?? 0.9) || 0.9);
+      const startDelay = Math.max(0, Number(g.startDelay ?? 0) || 0);
+      return {
+        enemy: g.enemy,
+        remaining: Math.max(0, Math.floor(Number(g.count) || 0)),
+        interval,
+        startDelay,
+        path: g.path || this.sector.paths[0].id,
+        nextSpawnAt: startDelay,
+      };
+    });
 
     world.emit('wave:start', {
       waveIndex: this.currentWaveIndex,

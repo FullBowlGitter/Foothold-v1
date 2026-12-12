@@ -4,6 +4,7 @@
 import { createDefaultSave, exportSaveString, importSaveString } from '../engine/storage.js';
 
 import { getRequiredElement } from '../engine/dom.js';
+import { escapeHtml } from './dom.js';
 export class TechTreeView {
   constructor(registry, getSave, callbacks) {
     this.registry = registry;
@@ -45,11 +46,11 @@ export class TechTreeView {
       card.className = `tech-node-card ${isUnlocked ? 'unlocked' : prereqsMet ? '' : 'locked'} ${this.selected?.id === node.id ? 'selected' : ''}`;
       card.innerHTML = `
         <div class="tech-node-top">
-          <span class="muted">${node.category || 'Tech'}</span>
-          <span>${isUnlocked ? 'UNLOCKED' : `${node.cost} RD`}</span>
+          <span class="muted">${escapeHtml(node.category || 'Tech')}</span>
+          <span>${isUnlocked ? 'UNLOCKED' : `${Number(node.cost) || 0} RD`}</span>
         </div>
-        <div class="tech-node-title">${node.name}</div>
-        <div class="small muted">${node.description}</div>
+        <div class="tech-node-title">${escapeHtml(node.name)}</div>
+        <div class="small muted">${escapeHtml(node.description)}</div>
       `;
       card.addEventListener('click', () => {
         this.selected = node;
@@ -75,7 +76,7 @@ export class TechTreeView {
     this.elMeta.innerHTML = `
       <span class="stat-chip">Cost: ${n.cost} RD</span>
       <span class="stat-chip">${isUnlocked ? 'Status: Active' : prereqsMet ? 'Status: Available' : 'Status: Locked'}</span>
-      ${reqNames.length ? `<span class="stat-chip">Requires: ${reqNames.join(', ')}</span>` : ''}
+      ${reqNames.length ? `<span class="stat-chip">Requires: ${escapeHtml(reqNames.join(', '))}</span>` : ''}
     `;
 
     if (isUnlocked) {

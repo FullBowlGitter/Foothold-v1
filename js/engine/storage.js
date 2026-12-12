@@ -202,10 +202,26 @@ export function createCredentialFreeSave(save) {
   return safe;
 }
 
+function bytesToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(payload) {
+  const binary = atob(payload);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 export function exportSaveString(save) {
   const json = JSON.stringify(createCredentialFreeSave(save));
-  if (typeof btoa === 'function') {
-    return 'FOOTHOLD1:' + btoa(unescape(encodeURIComponent(json)));
+  if (typeof btoa === 'function' && typeof TextEncoder === 'function') {
+    return 'FOOTHOLD1:' + bytesToBase64(new TextEncoder().encode(json));
   }
   return json;
 }
@@ -216,7 +232,8 @@ export function importSaveString(text) {
   let json = trimmed;
   if (trimmed.startsWith('FOOTHOLD1:')) {
     const payload = trimmed.slice('FOOTHOLD1:'.length);
-    json = decodeURIComponent(escape(atob(payload)));
+    if (typeof atob !== 'function' || typeof TextDecoder !== 'function') throw new Error('Base64 save import is unavailable.');
+    json = new TextDecoder('utf-8', { fatal: true }).decode(base64ToBytes(payload));
   }
   const parsed = JSON.parse(json);
   if (!parsed || typeof parsed !== 'object') {

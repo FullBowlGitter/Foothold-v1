@@ -27,10 +27,19 @@ export default {
       { name: 'Rapid Branch', description: 'Faster fire rate.', cost: 130, stats: { rate: 2.6 } },
       { name: 'Heavy Branch', description: 'Higher damage and range.', cost: 130, stats: { damage: 28, range: 4.0 } },
     ],
+    tier4: [
+      { name: 'Rapid Core', description: 'Advanced rapid-fire module.', cost: 180, stats: { rate: 3.0, damage: 20 } },
+      { name: 'Heavy Core', description: 'Advanced heavy module.', cost: 180, stats: { damage: 34, range: 4.5 } },
+    ],
+    tier5: [
+      { name: 'Rapid Crown', description: 'Signature rapid-fire crown.', cost: 260, stats: { rate: 3.5, damage: 24 } },
+      { name: 'Heavy Crown', description: 'Signature heavy crown.', cost: 260, stats: { damage: 42, range: 5.0 } },
+    ],
   },
   unlock: 'start',                        // 'start' or a tech node id from js/content/tech/index.js
+  visual: { basePalette: '#1b2c36', material: 'armoured', tiers: [] },
   hooks: {
-    // Optional hooks: onShoot(tower, target, api), onHit(tower, target, api, dmg), onUpdate(tower, dt, api), onUpgrade(tower, upgrade, api)
+    // Optional hooks: onBeforeHit(tower, target, api, dmg) => number, onShoot(tower, target, api), onHit(tower, target, api, dealtDamage), onUpdate(tower, dt, api), onUpgrade(tower, upgrade, api)
   },
   draw(ctx, _tower, _time) {
     // Context is already centred on the tower in a 40x40 logical tile box.

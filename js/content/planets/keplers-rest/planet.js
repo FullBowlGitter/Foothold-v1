@@ -58,4 +58,5 @@ export default {
       ctx.fill();
     }
   },
+  visual: { motif: 'jungle', terrainProfile: 'lush-canopy', decorationDensity: 0.72 },
 };

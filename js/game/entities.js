@@ -63,7 +63,7 @@ export class SpatialHash {
   insert(entity) {
     const cx = Math.floor(entity.x / this.cellSize);
     const cy = Math.floor(entity.y / this.cellSize);
-    const key = `${cx},${cy}`;
+    const key = ((cx + 512) << 12) | (cy + 512);
     let bucket = this._cells.get(key);
     if (!bucket) {
       bucket = [];
@@ -83,7 +83,7 @@ export class SpatialHash {
 
     for (let cy = minY; cy <= maxY; cy++) {
       for (let cx = minX; cx <= maxX; cx++) {
-        const bucket = this._cells.get(`${cx},${cy}`);
+        const bucket = this._cells.get(((cx + 512) << 12) | (cy + 512));
         if (!bucket) continue;
         for (let i = 0; i < bucket.length; i++) {
           const e = bucket[i];
@@ -98,6 +98,15 @@ export class SpatialHash {
     }
     return out;
   }
+}
+
+export const HIGH_GROUND_RANGE_MULT = 1.15;
+
+/** @param {{stats?: {range?: number}}|null} def @param {Record<string, number>|null} statsOverride */
+export function computeTowerEffectiveRange(def, tileChar, techBonuses = {}, rangeBuff = 1, statsOverride = null) {
+  const baseRange = statsOverride?.range ?? def?.stats?.range ?? 0;
+  const highGroundMult = techBonuses.highGroundRangeMult || HIGH_GROUND_RANGE_MULT;
+  return baseRange * (tileChar === '^' ? highGroundMult : 1) * rangeBuff;
 }
 
 export function createOutpost(spec) {
@@ -126,7 +135,6 @@ export function createTower(def, gx, gy, tileChar, techBonuses = {}) {
     stats.range = Math.round(stats.range * techBonuses.energyCryoRangeMult * 100) / 100;
   }
 
-  const baseRange = stats.range || 0;
   return {
     id: allocId(),
     defId: def.id,
@@ -144,13 +152,14 @@ export function createTower(def, gx, gy, tileChar, techBonuses = {}) {
     branchName: null,
     specializationId: null,
     specializationName: null,
+    visual: { tier: 1, branchIndex: null, branchKey: null, upgradeKey: null },
     totalSpent: def.cost,
     stats,
     attack: { ...def.attack },
     targets: [...(def.targets || [])],
     detects: [...(def.detects || [])],
     targetingMode: def.attack?.type === 'economy' || def.attack?.type === 'none' ? null : 'first',
-    effectiveRange: baseRange * (isHighGround ? (techBonuses.highGroundRangeMult || 1.15) : 1),
+    effectiveRange: computeTowerEffectiveRange(def, tileChar, techBonuses, 1),
     rangeBuff: 1,
     rateBuff: 1,
     cooldown: 0,

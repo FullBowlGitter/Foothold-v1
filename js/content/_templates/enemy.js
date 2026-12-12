@@ -8,6 +8,7 @@ export default {
   hp: 50,                                 // Base hit points (scales ~8% per wave)
   speed: 1.0,                             // Tiles per second
   armour: 0,                              // Flat damage subtracted unless attack has piercing: true
+  visual: { sizeClass: 'medium', bodyProfile: 'crawler', animationProfile: 'ground' },
   resist: {                               // Positive = resistance (1.0 = immune), negative = weakness
     kinetic: 0,
   },

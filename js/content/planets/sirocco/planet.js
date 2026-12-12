@@ -44,4 +44,5 @@ export default {
       ctx.stroke();
     }
   },
+  visual: { motif: 'dune', terrainProfile: 'sand-ridges', decorationDensity: 0.62 },
 };

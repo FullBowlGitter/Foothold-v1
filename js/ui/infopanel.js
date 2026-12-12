@@ -2,6 +2,7 @@
 // Inspector bottom-sheet / side panel for selected towers (stats, targeting, Tier 2/3 upgrades, sell) and enemies.
 
 import { getRequiredElement } from '../engine/dom.js';
+import { escapeHtml } from './dom.js';
 const TARGET_MODES = [
   { id: 'first', label: 'First' },
   { id: 'last', label: 'Last' },
@@ -109,9 +110,9 @@ export class InfoPanel {
             return `
               <button class="btn ${affordable ? 'btn-primary' : 'btn-secondary'}"
                 data-action="upgrade" data-branch="${u.index}" ${affordable ? '' : 'disabled'}>
-                <strong>${u.name}</strong>
+                <strong>${escapeHtml(u.name)}</strong>
                 <span class="small">${u.cost} CR</span>
-                ${u.description ? `<span class="small" style="font-weight:400;opacity:0.88">${u.description}</span>` : ''}
+                ${u.description ? `<span class="small" style="font-weight:400;opacity:0.88">${escapeHtml(u.description)}</span>` : ''}
               </button>
             `;
           }).join('')}
@@ -124,8 +125,8 @@ export class InfoPanel {
     this.el.innerHTML = `
       <div class="info-head">
         <div>
-          <h3>${title}</h3>
-          <div class="small muted">${t.def.description}</div>
+          <h3>${escapeHtml(title)}</h3>
+          <div class="small muted">${escapeHtml(t.def.description)}</div>
         </div>
         <button class="btn btn-ghost" data-action="close" aria-label="Close">✕</button>
       </div>
@@ -157,13 +158,13 @@ export class InfoPanel {
       : `<span class="small muted">No elemental resistances</span>`;
 
     const traitsHtml = e.traits.length
-      ? e.traits.map((tr) => `<span class="resist-tag">${tr}</span>`).join('')
+      ? e.traits.map((tr) => `<span class="resist-tag">${escapeHtml(tr)}</span>`).join('')
       : '';
 
     this.el.innerHTML = `
       <div class="info-head">
         <div>
-          <h3>${e.def.name} <span class="small muted">(${e.layer})</span></h3>
+          <h3>${escapeHtml(e.def.name)} <span class="small muted">(${escapeHtml(e.layer)})</span></h3>
           <div class="small muted">Threat: ${e.threat} · Bounty: ${e.bounty} CR</div>
         </div>
         <button class="btn btn-ghost" data-action="close" aria-label="Close">✕</button>
@@ -190,7 +191,7 @@ export class InfoPanel {
       this.hide();
       this.cb.onClearSelection?.();
     } else if (action === 'target-mode' && this.mode === 'tower' && this.target) {
-      this.target.targetingMode = btn.dataset.mode;
+      this.world.setTargetingMode(this.target, btn.dataset.mode);
       this.renderTower(this.target);
       this.cb.onUiClick?.();
     } else if (action === 'upgrade' && this.mode === 'tower' && this.target) {

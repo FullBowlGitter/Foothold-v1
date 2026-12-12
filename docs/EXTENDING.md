@@ -66,7 +66,7 @@ Registered attack behaviours include projectile, mortar, chain, radial pulse, di
 2. Author the ASCII `grid` (16×10 to 20×12 recommended; set `panCamera: true` for larger maps up to 28×16).
 3. Define `spawns`, `outposts` (at least one `critical: true`), `paths`, `towers`, and `waves`.
 4. Register it in `manifest.sectors` in `js/content/index.js`.
-5. Open `/tests/` or reload the game — `validator.js` automatically verifies bounds, blocked tiles, IDs, and the fair-counter rule.
+5. Open `./tests/` or reload the game — `validator.js` automatically verifies bounds, blocked tiles, IDs, and the fair-counter rule.
 
 ## 4. Add a Planet
 

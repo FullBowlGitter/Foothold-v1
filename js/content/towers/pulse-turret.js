@@ -28,7 +28,7 @@ export default {
   },
   unlock: 'start',
   hooks: {
-    onHit(tower, target, api, dmg) {
+    onBeforeHit(tower, target, api, dmg) {
       if (tower.stats.critChance && api.rng() < tower.stats.critChance) {
         api.spawnBurst(target.x, target.y, '#ffffff', 5);
         return dmg * 2;

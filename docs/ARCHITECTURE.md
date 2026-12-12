@@ -58,8 +58,10 @@ Key simulation events emitted on `world.bus`:
 
 Content hooks interact with the simulation exclusively through `api`:
 
-- `api.world` — read-only queries (`cols`, `rows`, `grid`, `outposts`, `towers`, `enemiesInRadius(x, y, r)`, `isTileFreeForHazard(x, y)`).
+- `api.world` — read-only queries (`cols`, `rows`, `grid`, `outposts`, `towers`, `enemiesInRadius(x, y, r)`, `isDetectedAt(x, y, trait)`, `isTileFreeForHazard(x, y)`).
 - `api.damage(target, amount, type, opts)` — resolves resist, armour, piercing, shields, and damage hooks.
+- `api.towerHit(tower, target, rawDamage, opts)` — runs `onBeforeHit`, authoritative damage, then `onHit` in one pipeline.
+- `api.teleportAlongRoute(enemy, deltaDistance)` — snaps phasing enemies to route coordinates and refreshes spatial queries.
 - `api.applyStatus(target, id, opts)` — applies `slow`, `burn`, `corrode`, `stun`, or `reveal`.
 - `api.spawn(enemyId, pathId, atProgress)` — spawns a new enemy along a route.
 - `api.addCredits(amount, x, y)` — grants credits and spawns optional floating text.
@@ -67,3 +69,7 @@ Content hooks interact with the simulation exclusively through `api`:
 - `api.addEffect(fx)` / `api.spawnBurst(x, y, color, count)` — pushes transient visual effects.
 - `api.toggleDynamicBlock(x, y, blocked)` — toggles temporary hazard tile obstruction.
 - `api.emit(event, data)`, `api.rng()`, `api.time`.
+
+## Shared Canvas Visual Foundation
+
+`js/engine/art.js` provides pure Canvas 2D primitives, deterministic planet terrain kits, tower tier/branch frames, and enemy family marks. Renderer-only effects use cached terrain and capped DPR/glow. `tests/art-gallery.html` renders every registered tower across T1–T5 and both Tier 3 branches, and every enemy across common visual states; it is a development acceptance route and not a gameplay dependency.

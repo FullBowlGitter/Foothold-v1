@@ -5,6 +5,46 @@
 import { RNG } from './rng.js';
 import { getRequiredContext } from './dom.js';
 import { isEnemyVisible } from '../game/combat.js';
+import { drawGroundShadow, drawTowerTierFrame, drawEnemyFamilyMarks, drawPlanetTerrainKit } from './art.js';
+import { computeTowerEffectiveRange } from '../game/entities.js';
+
+if (typeof CanvasRenderingContext2D !== 'undefined' && typeof CanvasRenderingContext2D.prototype.roundRect !== 'function') {
+  CanvasRenderingContext2D.prototype.roundRect = function roundRectFallback(x, y, w, h, radii) {
+    const r = typeof radii === 'number' ? radii : (Array.isArray(radii) ? radii[0] : 0);
+    const radius = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    this.beginPath();
+    this.moveTo(x + radius, y);
+    this.lineTo(x + w - radius, y);
+    this.quadraticCurveTo(x + w, y, x + w, y + radius);
+    this.lineTo(x + w, y + h - radius);
+    this.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    this.lineTo(x + radius, y + h);
+    this.quadraticCurveTo(x, y + h, x, y + h - radius);
+    this.lineTo(x, y + radius);
+    this.quadraticCurveTo(x, y, x + radius, y);
+    this.closePath();
+  };
+}
+
+const alphaCache = new Map();
+export function withAlpha(color, alpha) {
+  const key = `${color}:${alpha}`;
+  if (alphaCache.has(key)) return alphaCache.get(key);
+  let rgba = color;
+  if (typeof color === 'string') {
+    if (/^#[0-9a-f]{3}$/i.test(color)) {
+      const chars = color.slice(1).split('').map((c) => c + c).join('');
+      rgba = `rgba(${parseInt(chars.slice(0, 2), 16)},${parseInt(chars.slice(2, 4), 16)},${parseInt(chars.slice(4, 6), 16)},${alpha})`;
+    } else if (/^#[0-9a-f]{6}$/i.test(color)) {
+      rgba = `rgba(${parseInt(color.slice(1, 3), 16)},${parseInt(color.slice(3, 5), 16)},${parseInt(color.slice(5, 7), 16)},${alpha})`;
+    } else if (/^rgba?\(/i.test(color)) {
+      const values = color.match(/[\d.]+/g);
+      if (values && values.length >= 3) rgba = `rgba(${values[0]},${values[1]},${values[2]},${alpha})`;
+    }
+  }
+  alphaCache.set(key, rgba);
+  return rgba;
+}
 
 export const DAMAGE_COLORS = {
   kinetic: '#e2e8f0',
@@ -132,6 +172,7 @@ export class Renderer {
     this.reducedMotion = false;
     this.debug = false;
     this.shakeTime = 0;
+    this.shakeDuration = 0.2;
     this.shakeMag = 0;
   }
 
@@ -144,6 +185,7 @@ export class Renderer {
     if (this.reducedMotion) return;
     this.shakeMag = Math.max(this.shakeMag, magnitude);
     this.shakeTime = Math.max(this.shakeTime, duration);
+    this.shakeDuration = Math.max(0.05, duration);
   }
 
   invalidateTerrain() {
@@ -247,8 +289,8 @@ export class Renderer {
     const gctx = getRequiredContext(sprite);
     const grad = gctx.createRadialGradient(bucket, bucket, 1, bucket, bucket, bucket);
     grad.addColorStop(0, color);
-    grad.addColorStop(0.35, color + '88');
-    grad.addColorStop(1, color + '00');
+    grad.addColorStop(0.35, withAlpha(color, 0.53));
+    grad.addColorStop(1, withAlpha(color, 0));
     gctx.fillStyle = grad;
     gctx.fillRect(0, 0, size, size);
     this._glowCache.set(key, sprite);
@@ -278,6 +320,9 @@ export class Renderer {
     // Base ground fill
     ctx.fillStyle = pal.ground;
     ctx.fillRect(0, 0, world.cols, world.rows);
+
+    // Shared authored terrain motifs add a coherent visual kit to every planet.
+    drawPlanetTerrainKit(ctx, world.grid, pal, rng, world.planet.id);
 
     // Optional planet procedural terrain routine
     if (typeof world.planet.drawTerrain === 'function') {
@@ -317,7 +362,7 @@ export class Renderer {
         } else if (ch === '^') {
           ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
           ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.92);
-          ctx.strokeStyle = pal.accent + '66';
+          ctx.strokeStyle = withAlpha(pal.accent, 0.4);
           ctx.lineWidth = 0.045;
           ctx.strokeRect(x + 0.08, y + 0.08, 0.84, 0.84);
           // Upward chevron marker for high ground (+15% range)
@@ -415,8 +460,8 @@ export class Renderer {
     let shakeX = 0;
     let shakeY = 0;
     if (this.shakeTime > 0) {
-      this.shakeTime = Math.max(0, this.shakeTime - 1 / 60);
-      const amt = this.shakeMag * (this.shakeTime / 0.2);
+      this.shakeTime = Math.max(0, this.shakeTime - Math.min(0.05, (frameMs || 16.6) / 1000));
+      const amt = this.shakeMag * (this.shakeTime / this.shakeDuration);
       shakeX = (Math.random() - 0.5) * amt;
       shakeY = (Math.random() - 0.5) * amt;
       if (this.shakeTime <= 0) this.shakeMag = 0;
@@ -437,8 +482,7 @@ export class Renderer {
     ctx.drawImage(this.terrainCanvas, ox, oy, world.cols * ts, world.rows * ts);
 
     // Dynamic blocked hazard tiles (e.g., Kepler's Rest overgrowth)
-    for (const key of world.blockedDynamicTiles) {
-      const [tx, ty] = key.split(',').map(Number);
+    for (const { x: tx, y: ty } of world.blockedDynamicTiles.values()) {
       const px = ox + tx * ts;
       const py = oy + ty * ts;
       ctx.fillStyle = 'rgba(46, 125, 50, 0.72)';
@@ -497,10 +541,12 @@ export class Renderer {
       // Cached glow sprite
       this.drawGlow(ctx, cx, cy, ts * 0.62, dmgColor, tower.flash > 0 ? 0.8 : 0.35);
 
+      drawGroundShadow(ctx, cx, cy + ts * 0.28, ts * 0.29, ts * 0.11);
       ctx.save();
       ctx.translate(cx, cy);
       ctx.scale(ts / 40, ts / 40);
-      tower.def.draw(ctx, tower, time);
+      tower.def.draw(ctx, tower, this.reducedMotion ? 0 : time);
+      drawTowerTierFrame(ctx, tower, dmgColor);
       ctx.restore();
 
       // Upgrade tier pips
@@ -532,6 +578,10 @@ export class Renderer {
         ctx.fill();
       }
 
+      if (enemy.layer !== 'air') {
+        drawGroundShadow(ctx, cx, cy + ts * 0.24, ts * (isBoss ? 0.34 : 0.23), ts * (isBoss ? 0.15 : 0.09));
+      }
+
       // Status aura glow
       if (!isUndetected && enemy.statuses.has('slow')) {
         this.drawGlow(ctx, cx, cy, ts * 0.46, getDamageColor('cryo', this.colorblind), 0.55);
@@ -552,7 +602,8 @@ export class Renderer {
         ctx.globalAlpha = 0.85;
       }
       ctx.scale(ts / 40, ts / 40);
-      enemy.def.draw(ctx, enemy, time);
+      enemy.def.draw(ctx, enemy, this.reducedMotion ? 0 : time);
+      drawEnemyFamilyMarks(ctx, enemy.def, enemy, this.reducedMotion);
       ctx.restore();
       if (isUndetected) continue;
 
@@ -589,7 +640,7 @@ export class Renderer {
       const cy = oy + iy * ts;
       const col = getDamageColor(p.damageType, this.colorblind);
       this.drawGlow(ctx, cx, cy, ts * 0.28, col, 0.7);
-      drawDamageShape(ctx, p.damageType, cx, cy, Math.max(3.5, ts * 0.13), col);
+      drawDamageShape(ctx, p.damageType, cx, cy, Math.max(3.5, ts * (p.radius || 0.13)), col);
     }
 
     // Transient visual effects (chain arcs, rings, explosions, orbital beams)
@@ -703,8 +754,8 @@ export class Renderer {
       const cy = oy + (gy + th * 0.5) * ts;
       const tint = valid ? '#9be564' : '#ff5c6c';
 
-      const highGroundBonus = world.grid[gy]?.[gx] === '^' ? 1.15 : 1;
-      const range = (def.stats.range || 0) * highGroundBonus;
+      const tileChar = world.grid[gy]?.[gx];
+      const range = computeTowerEffectiveRange(def, tileChar, world.techBonuses, 1);
       if (range > 0) {
         this._drawRangeRing(ctx, cx, cy, range * ts, (def.stats.minRange || 0) * ts, tint);
       }
@@ -719,7 +770,7 @@ export class Renderer {
       ctx.translate(cx, cy);
       ctx.globalAlpha = 0.78;
       ctx.scale(ts / 40, ts / 40);
-      def.draw(ctx, { angle: 0, tier: 1, flash: 0, stats: def.stats }, time);
+      def.draw(ctx, { angle: 0, tier: 1, flash: 0, stats: def.stats, visual: { tier: 1, branchIndex: null } }, time);
       ctx.restore();
     }
 
@@ -751,8 +802,8 @@ export class Renderer {
 
   _drawRangeRing(ctx, cx, cy, radiusPx, minRadiusPx, color) {
     ctx.save();
-    ctx.fillStyle = color + '1a';
-    ctx.strokeStyle = color + 'bb';
+    ctx.fillStyle = withAlpha(color, 0.1);
+    ctx.strokeStyle = withAlpha(color, 0.73);
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(cx, cy, radiusPx, 0, Math.PI * 2);

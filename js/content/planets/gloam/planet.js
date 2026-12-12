@@ -57,5 +57,5 @@ export default {
       ctx.fill();
     }
   },
-  visual: { motif: 'glass', terrainProfile: 'crystal-dark', decorationDensity: 0.54 },
+  visual: { motif: 'glass', terrainProfile: 'crystal-dark', decorationDensity: 0.54, atmosphere: '#a78bfa', bands: ['dark crystal bands', 'phase shadows', 'glass ocean glints'], anomaly: 'phase inversion rift' },
 };

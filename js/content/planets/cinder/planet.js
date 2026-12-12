@@ -49,5 +49,5 @@ export default {
     }
     ctx.globalAlpha = 1;
   },
-  visual: { motif: 'ash', terrainProfile: 'lava-ash', decorationDensity: 0.58 },
+  visual: { motif: 'ash', terrainProfile: 'lava-ash', decorationDensity: 0.58, atmosphere: '#ff7a3d', bands: ['ember belts', 'lava glints', 'ash veils'], anomaly: 'caldera ion storm' },
 };

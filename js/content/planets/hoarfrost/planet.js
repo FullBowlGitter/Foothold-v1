@@ -56,5 +56,5 @@ export default {
     }
     void palette;
   },
-  visual: { motif: 'ice', terrainProfile: 'frost-cracks', decorationDensity: 0.68 },
+  visual: { motif: 'ice', terrainProfile: 'frost-cracks', decorationDensity: 0.68, atmosphere: '#7dd3fc', bands: ['aurora bands', 'glacial rifts', 'polar cloud veils'], anomaly: 'frozen derelict signal' },
 };

@@ -5,7 +5,7 @@
 import { RNG } from './rng.js';
 import { getRequiredContext } from './dom.js';
 import { isEnemyVisible } from '../game/combat.js';
-import { drawGroundShadow, drawTowerTierFrame, drawEnemyFamilyMarks, drawPlanetTerrainKit } from './art.js';
+import { drawGroundShadow, drawTowerTierFrame, drawEnemyFamilyMarks, drawEnemyStateOverlay, drawPlanetTerrainKit } from './art.js';
 import { computeTowerEffectiveRange } from '../game/entities.js';
 
 if (typeof CanvasRenderingContext2D !== 'undefined' && typeof CanvasRenderingContext2D.prototype.roundRect !== 'function') {
@@ -566,8 +566,16 @@ export class Renderer {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.scale(ts / 40, ts / 40);
+      if (!this.reducedMotion && tower.flash > 0) ctx.translate(-1.8, 0.6);
       tower.def.draw(ctx, tower, this.reducedMotion ? 0 : time);
       drawTowerTierFrame(ctx, tower, dmgColor);
+      if (tower.disabledTimer > 0) {
+        ctx.strokeStyle = '#ffb84d';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.restore();
 
     }
@@ -616,6 +624,7 @@ export class Renderer {
       ctx.scale(ts / 40, ts / 40);
       enemy.def.draw(ctx, enemy, this.reducedMotion ? 0 : time);
       drawEnemyFamilyMarks(ctx, enemy.def, enemy, this.reducedMotion);
+      drawEnemyStateOverlay(ctx, enemy.def, enemy, this.reducedMotion);
       ctx.restore();
       if (isUndetected) continue;
 
@@ -703,12 +712,15 @@ export class Renderer {
         ctx.lineTo(ox + fx.x2 * ts, oy + fx.y2 * ts);
         ctx.stroke();
       } else if (fx.kind === 'ring') {
+        const cx = ox + fx.x * ts;
+        const cy = oy + fx.y * ts;
         const r = fx.radius * (1 - frac * 0.45) * ts;
         ctx.strokeStyle = col;
         ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(ox + fx.x * ts, oy + fx.y * ts, Math.max(2, r), 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, Math.max(2, r), 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = frac * 0.45;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, Math.max(2, r * 0.68), 0, Math.PI * 2); ctx.stroke();
       } else if (fx.kind === 'blast') {
         const cx = ox + fx.x * ts;
         const cy = oy + fx.y * ts;
@@ -716,9 +728,10 @@ export class Renderer {
         this.drawGlow(ctx, cx, cy, r * 1.15, col, frac * 0.85);
         ctx.strokeStyle = col;
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r * (1.15 - frac * 0.4), 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, r * (1.15 - frac * 0.4), 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = frac * 0.72;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(cx, cy, Math.max(1.5, r * 0.12 * frac), 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }

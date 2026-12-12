@@ -44,5 +44,5 @@ export default {
       ctx.stroke();
     }
   },
-  visual: { motif: 'dune', terrainProfile: 'sand-ridges', decorationDensity: 0.62 },
+  visual: { motif: 'dune', terrainProfile: 'sand-ridges', decorationDensity: 0.62, atmosphere: '#facc15', bands: ['dust belts', 'dune shadows', 'high-altitude haze'], anomaly: 'buried subspace relay' },
 };

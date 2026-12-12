@@ -149,6 +149,48 @@ export function drawTowerTierFrame(ctx, tower, accent) {
   ctx.restore();
 }
 
+export function drawEnemyStateOverlay(ctx, def, enemy, reducedMotion = false) {
+  const time = reducedMotion ? 0 : (enemy.age || 0);
+  const traits = enemy?.traits || def?.traits || [];
+  ctx.save();
+
+  if (enemy.burrowed || traits.includes('burrowed')) {
+    ctx.fillStyle = 'rgba(9,17,23,0.82)';
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 12, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (enemy.cloaked) {
+    ctx.strokeStyle = 'rgba(125,211,252,0.48)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.arc(0, 0, 14, time, time + Math.PI * 1.5); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (traits.includes('regenerating')) {
+    ctx.strokeStyle = '#a3e635';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-7, 9); ctx.lineTo(-3, 6); ctx.lineTo(0, 9); ctx.lineTo(4, 6); ctx.lineTo(8, 9);
+    ctx.stroke();
+  }
+
+  if (traits.includes('boss') || traits.includes('sovereign')) {
+    const pulse = reducedMotion ? 10 : 10 + Math.sin(time * 3) * 1.2;
+    ctx.strokeStyle = enemy.phase >= 2 ? '#ff5c6c' : '#facc15';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, 14 + pulse * 0.15, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 export function enemyFamily(def, enemy) {
   const traits = enemy?.traits || def?.traits || [];
   if (traits.includes('boss') || traits.includes('sovereign')) return 'boss';

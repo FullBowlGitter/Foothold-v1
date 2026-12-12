@@ -1,5 +1,5 @@
 import { buildRegistry } from '../js/content/index.js';
-import { drawTowerTierFrame, drawEnemyFamilyMarks } from '../js/engine/art.js';
+import { drawTowerTierFrame, drawEnemyFamilyMarks, drawEnemyStateOverlay } from '../js/engine/art.js';
 import { getDamageColor } from '../js/engine/renderer.js';
 
 const { registry } = buildRegistry();
@@ -73,6 +73,7 @@ for (const def of registry.manifest.enemies) {
     };
     def.draw(ctx, enemy, 0);
     drawEnemyFamilyMarks(ctx, def, enemy, true);
+    drawEnemyStateOverlay(ctx, def, enemy, true);
     ctx.restore();
     enemyGrid.append(card);
   }

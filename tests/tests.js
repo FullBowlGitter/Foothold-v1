@@ -9,7 +9,7 @@ import { WaveManager } from '../js/game/waves.js';
 import { traitBehaviours } from '../js/game/behaviours/traits.js';
 import { CURRENT_SCHEMA_VERSION, migrateSave, exportSaveString, importSaveString } from '../js/engine/storage.js';
 import { World } from '../js/game/world.js';
-import { enemyFamily, drawTowerTierFrame, drawBevelledHullPlate, drawRecessedVent, drawGlowingLens, drawSensorArc } from '../js/engine/art.js';
+import { enemyFamily, drawTowerTierFrame, drawBevelledHullPlate, drawRecessedVent, drawGlowingLens, drawSensorArc, drawEnemyStateOverlay } from '../js/engine/art.js';
 
 const results = [];
 function assert(cond, msg) {
@@ -169,6 +169,15 @@ test('Visual: tower upgrade state persists branch/upgrade identity', () => {
   assertEqual(tower.visual.tier, 5, 'tier 5 visual persisted');
 });
 
+test('Visual: every planet has expeditionary visual metadata', () => {
+  const { registry } = buildRegistry();
+  for (const planet of registry.manifest.planets) {
+    const visual = planet.visual;
+    assertPresent(visual, `${planet.id} visual metadata`);
+    assertPresent(visual.motif, `${planet.id} motif`);
+  }
+});
+
 test('Visual: shared enemy family and tower tier helpers are available', () => {
   assertEqual(enemyFamily({ traits: ['swarm'] }, { traits: ['swarm'] }), 'insect', 'swarm family');
   assertEqual(enemyFamily({ layer: 'air', traits: ['mechanical'] }, { traits: ['mechanical'] }), 'mechanical-flyer', 'air construct family');
@@ -177,6 +186,7 @@ test('Visual: shared enemy family and tower tier helpers are available', () => {
   assertEqual(typeof drawRecessedVent, 'function', 'recessed vent helper exported');
   assertEqual(typeof drawGlowingLens, 'function', 'glowing lens helper exported');
   assertEqual(typeof drawSensorArc, 'function', 'sensor arc helper exported');
+  assertEqual(typeof drawEnemyStateOverlay, 'function', 'enemy state overlay helper exported');
 });
 
 // 5. Save migration & export/import

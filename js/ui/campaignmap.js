@@ -461,6 +461,26 @@ export class PlanetMapView {
       ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
     }
 
+    // Procedural chart markings reflect the selected planet's visual profile.
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.strokeStyle = this.planet.visual?.atmosphere || pal.accent;
+    ctx.lineWidth = 1;
+    const motif = this.planet.visual?.motif;
+    for (let i = 0; i < 8; i++) {
+      const y = 70 + i * ((h - 140) / 7);
+      ctx.beginPath();
+      if (motif === 'cloud' || motif === 'jungle') {
+        ctx.moveTo(20, y); ctx.bezierCurveTo(w * 0.25, y - 28, w * 0.7, y + 28, w - 20, y);
+      } else if (motif === 'crystal' || motif === 'glass' || motif === 'industrial') {
+        ctx.moveTo(24, y); ctx.lineTo(w - 24, y); ctx.moveTo(w * 0.5 - 18, y - 18); ctx.lineTo(w * 0.5 + 18, y + 18);
+      } else {
+        ctx.moveTo(24, y); ctx.quadraticCurveTo(w * 0.5, y - 24, w - 24, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
     const posOf = (s) => ({
       x: 48 + s.mapPos[0] * (w - 96),
       y: 48 + s.mapPos[1] * (h - 96),
@@ -496,9 +516,18 @@ export class PlanetMapView {
       if (isSelected) {
         ctx.strokeStyle = '#38d9f5';
         ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(x, y, 24, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, y, 24, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#eaf4f8';
+        ctx.lineWidth = 1.2;
+        for (const sx of [-1, 1]) {
+          for (const sy of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(x + sx * 29, y + sy * 18);
+            ctx.lineTo(x + sx * 29, y + sy * 29);
+            ctx.lineTo(x + sx * 18, y + sy * 29);
+            ctx.stroke();
+          }
+        }
       }
 
       ctx.save();

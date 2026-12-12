@@ -29,7 +29,7 @@ export function applyStatus(target, statusId, opts = {}, statusRegistry = null) 
   if (def?.stacking === 'strongest' || def?.speedSlow !== undefined || (!def && statusId === 'slow')) {
     const effStrength = strength * (1 - resist * 0.5);
     if (!existing) {
-      target.statuses.set(statusId, { id: statusId, strength: effStrength, speedSlow: def?.speedSlow, remaining: duration, stacks: 1 });
+      target.statuses.set(statusId, { id: statusId, strength: effStrength, speedSlow: effStrength, remaining: duration, stacks: 1 });
     } else if (effStrength >= existing.strength) {
       existing.strength = effStrength;
       existing.speedSlow = effStrength;
@@ -73,7 +73,7 @@ export function getSpeedMultiplier(enemy) {
 }
 
 export function getMarkedResistDelta(enemy, override = 0) {
-  return enemy.statuses.has('marked') ? (override || 0.15) : 0;
+  return enemy.statuses.has('marked') ? (override ? 0.15 - override : 0.15) : 0;
 }
 
 export function getCorrodeModifiers(enemy) {

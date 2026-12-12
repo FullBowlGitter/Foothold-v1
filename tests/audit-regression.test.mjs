@@ -662,9 +662,12 @@ test('late combat tech effects and critical integrity flat bonus apply', () => {
 
 test('slow stacking uses strongest effective strength and marked resistance override', () => {
   const target = { alive: true, statusResist: {}, statuses: new Map(), traits: [], state: {}, def: { layer: 'ground' } };
+  const freshTarget = { alive: true, statusResist: {}, statuses: new Map(), traits: [], state: {}, def: { layer: 'ground' } };
+  applyStatus(freshTarget, 'slow', { strength: 0.45 }, new Map([['slow', { stacking: 'strongest', speedSlow: 0.35, defaultDuration: 2 }]]));
+  assert.equal(freshTarget.statuses.get('slow').speedSlow, 0.45);
   applyStatus(target, 'slow', { strength: 0.35 }, new Map([['slow', { stacking: 'strongest', speedSlow: 0.35, defaultDuration: 2 }]]));
   applyStatus(target, 'slow', { strength: 0.45 }, new Map([['slow', { stacking: 'strongest', speedSlow: 0.45, defaultDuration: 2 }]]));
   assert.equal(target.statuses.get('slow').speedSlow, 0.45);
   target.statuses.set('marked', { remaining: 1 });
-  assert.equal(getMarkedResistDelta(target, -0.20), -0.20);
+  assert.equal(getMarkedResistDelta(target, -0.20), 0.35);
 });

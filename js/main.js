@@ -546,7 +546,14 @@ class GameSession {
 
   _callWave() {
     if (this.paused || this.world.status !== 'playing') return;
-    this.world.waves.callNextWave(this.world);
+    const beforeIndex = this.world.waves.currentWaveIndex;
+    const bonus = this.world.waves.callNextWave(this.world);
+    if (this.world.waves.currentWaveIndex !== beforeIndex) {
+      this.hud.syncResources();
+      this.hud.updateDynamic(this.uiState.targetingAbility?.id || null, DEBUG_MODE, 16);
+    } else if (bonus === 0) {
+      this.hud.updateDynamic(this.uiState.targetingAbility?.id || null, DEBUG_MODE, 16);
+    }
   }
 
   _cycleSpeed() {

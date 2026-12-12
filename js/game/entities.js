@@ -142,6 +142,8 @@ export function createTower(def, gx, gy, tileChar, techBonuses = {}) {
     isVein,
     tier: 1,
     branchName: null,
+    specializationId: null,
+    specializationName: null,
     totalSpent: def.cost,
     stats,
     attack: { ...def.attack },

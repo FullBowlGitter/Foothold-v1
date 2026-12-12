@@ -117,6 +117,23 @@ export function validateContent(manifest) {
     if (typeof t.draw !== 'function') push(file, 'draw', 'function(ctx, tower, time)');
     if (t.hooks !== undefined && !isRecord(t.hooks)) push(file, 'hooks', 'object or undefined');
     if (isRecord(t.upgrades)) {
+      const upgradeKeys = Object.keys(t.upgrades);
+      for (const required of ['tier2', 'tier3', 'tier4', 'tier5']) {
+        if (!Object.prototype.hasOwnProperty.call(t.upgrades, required)) {
+          push(file, `upgrades.${required}`, 'required upgrade tier');
+        }
+      }
+      for (const tier of upgradeKeys) {
+        if (!['tier2', 'tier3', 'tier4', 'tier5'].includes(tier)) {
+          push(file, `upgrades.${tier}`, 'unknown upgrade tier');
+        }
+      }
+      if (!isRecord(t.upgrades.tier2)) push(file, 'upgrades.tier2', 'object');
+      for (const tier of ['tier3', 'tier4', 'tier5']) {
+        if (!Array.isArray(t.upgrades[tier]) || t.upgrades[tier].length !== 2) {
+          push(file, `upgrades.${tier}`, 'array of exactly two upgrade objects');
+        }
+      }
       for (const [tier, upgrades] of Object.entries(t.upgrades)) {
         const list = Array.isArray(upgrades) ? upgrades : upgrades ? [upgrades] : [];
         for (let i = 0; i < list.length; i++) {

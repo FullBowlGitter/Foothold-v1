@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'foothold-v2';
+const CACHE_VERSION = 'foothold-v3';
 const CACHE_NAME = `foothold-static-${CACHE_VERSION}`;
 const PRECACHE_URLS = [
   './index.html',
@@ -140,9 +140,49 @@ async function offlineNavigation(request) {
   }
 }
 
+async function discoverRuntimeGraph(seedUrls) {
+  const queue = [...seedUrls];
+  const found = new Set(seedUrls.map((url) => new globalThis.URL(url, globalThis.location.href).href));
+  const importPattern = /(?:import\s*(?:[^'";]+?\s+from\s*)?|export\s*[^'";]+?\s+from\s*)['"]([^'"]+)['"]|import\s*\(['"]([^'"]+)['"]\)/g;
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    const url = new globalThis.URL(current, globalThis.location.href);
+    if (url.origin !== globalThis.location.origin) continue;
+    let response;
+    try {
+      response = await globalThis.fetch(url, { cache: 'no-store' });
+    } catch {
+      continue;
+    }
+    if (!response.ok) continue;
+
+    const text = await response.text();
+    let match;
+    while ((match = importPattern.exec(text))) {
+      const specifier = match[1] || match[2];
+      if (!specifier || /^https?:\/\//.test(specifier) || specifier.startsWith('data:')) continue;
+      const dependency = new globalThis.URL(specifier, url).href;
+      if (new globalThis.URL(dependency).origin !== globalThis.location.origin || found.has(dependency)) continue;
+      found.add(dependency);
+      queue.push(dependency);
+    }
+  }
+  return [...found];
+}
+
 globalThis.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await globalThis.caches.open(CACHE_NAME);
+    const graph = await discoverRuntimeGraph(['./index.html', './js/main.js', ...PRECACHE_URLS]);
+    await Promise.all(graph.map(async (url) => {
+      try {
+        const response = await globalThis.fetch(url, { cache: 'no-store' });
+        if (response.ok && response.type !== 'opaque') await cache.put(url, response.clone());
+      } catch {
+        // The static seed list below still reports a deterministic install failure.
+      }
+    }));
     await cache.addAll(PRECACHE_URLS);
     await globalThis.skipWaiting();
   })());
@@ -170,7 +210,10 @@ globalThis.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (PRECACHE_PATHS.has(url.pathname)) {
+  if (PRECACHE_PATHS.has(url.pathname)
+      || url.pathname.endsWith('.js')
+      || url.pathname.endsWith('.css')
+      || url.pathname.endsWith('.webmanifest')) {
     event.respondWith(networkFirst(request));
   }
 });

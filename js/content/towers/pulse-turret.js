@@ -50,10 +50,10 @@ export default {
     ctx.save();
     ctx.rotate(tower.angle || 0);
     ctx.fillStyle = '#e2e8f0';
-    if (tower.branchName === 'Twin Pulse') {
+    if ((tower.specializationName || tower.branchName) === 'Twin Pulse') {
       ctx.fillRect(2, -6, 15, 4);
       ctx.fillRect(2, 2, 15, 4);
-    } else if (tower.branchName === 'Marksman') {
+    } else if ((tower.specializationName || tower.branchName) === 'Marksman') {
       ctx.fillRect(2, -2.5, 20, 5);
     } else {
       ctx.fillRect(2, -3.5, 14, 7);

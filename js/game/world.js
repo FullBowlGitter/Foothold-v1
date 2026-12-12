@@ -285,12 +285,40 @@ export class World {
     this.economy.spend(chosen.cost);
     tower.totalSpent += chosen.cost;
     tower.tier = chosen.tier;
+    if (chosen.tier === 3) {
+      tower.specializationId = chosen.index;
+      tower.specializationName = chosen.name;
+    }
     if (chosen.tier >= 3) {
-      tower.branchName = chosen.name;
+      tower.branchName = tower.specializationName || chosen.name;
     }
 
     if (chosen.stats) {
-      Object.assign(tower.stats, chosen.stats);
+      if (chosen.tier >= 4) {
+        const progressed = {};
+        for (const [field, value] of Object.entries(chosen.stats)) {
+          if (typeof value !== 'number') {
+            progressed[field] = value;
+            continue;
+          }
+          const current = tower.stats[field];
+          if (typeof current !== 'number') {
+            progressed[field] = value;
+          } else if (field === 'incomeInterval') {
+            progressed[field] = Math.min(current, value);
+          } else {
+            // Tier 4/5 content is authored as branch snapshots. Preserve the
+            // selected Tier 3 path and ensure late-tier purchases improve it.
+            progressed[field] = Math.max(value, current * 1.08);
+            if (!Number.isInteger(current) || !Number.isInteger(value)) {
+              progressed[field] = Math.round(progressed[field] * 100) / 100;
+            }
+          }
+        }
+        Object.assign(tower.stats, progressed);
+      } else {
+        Object.assign(tower.stats, chosen.stats);
+      }
       // Re-apply tech damage/range multipliers gently to upgraded stats
       if (chosen.stats.damage && this.techBonuses.kineticExplosiveDamageMult !== 1 &&
           (tower.stats.damageType === 'kinetic' || tower.stats.damageType === 'explosive')) {

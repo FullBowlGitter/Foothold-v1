@@ -564,6 +564,27 @@ export class PlanetMapView {
     appendStatChip(this.elMeta, `${s.startingCredits} CR`);
     appendStatChip(this.elMeta, `+${s.researchReward || 20} RD`);
     if (s.hazards?.length) appendStatChip(this.elMeta, `Hazard: ${s.hazards.join(', ')}`);
+
+    const threats = new Set();
+    for (const wave of s.waves || []) {
+      for (const group of wave.groups || []) {
+        const enemy = this.registry.enemies.get(group.enemy);
+        if (!enemy) continue;
+        if (enemy.traits?.includes('boss')) threats.add('Boss');
+        threats.add(enemy.layer === 'air' ? 'Air' : 'Ground');
+        for (const [damageType, value] of Object.entries(enemy.resist || {})) {
+          if (value < 0) threats.add(`${damageType} weak`);
+          if (value >= 1) threats.add(`${damageType} immune`);
+        }
+      }
+    }
+    if (threats.size) appendStatChip(this.elMeta, `Threat: ${[...threats].slice(0, 5).join(' · ')}`);
+    const recommended = threats.has('Air')
+      ? 'Recommended: Anti-air + armour'
+      : threats.has('Boss')
+        ? 'Recommended: Heavy + rapid fire'
+        : 'Recommended: Balanced coverage';
+    appendStatChip(this.elMeta, recommended);
     if (record?.bestScore > 0) appendStatChip(this.elMeta, `Best: ${record.bestScore}`);
 
     // 3-star replay modifiers

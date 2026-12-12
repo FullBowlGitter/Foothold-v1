@@ -135,8 +135,13 @@ export class InfoPanel {
         <div class="info-stat">${stat2}</div>
         <div class="info-stat">${stat3}</div>
       </div>
-      ${targetHtml}
       ${upgradeHtml}
+      <button class="info-details-toggle btn btn-ghost" data-action="toggle-details" aria-expanded="false">Advanced details</button>
+      <div class="info-advanced">
+        ${targetHtml}
+        <div class="info-section-label">Tower telemetry</div>
+        <div class="small muted">Kills: ${t.kills} · Level: ${t.tier}/5</div>
+      </div>
       <div class="info-footer">
         <span class="small muted" style="align-self:center">Kills: ${t.kills}</span>
         ${canSell
@@ -190,6 +195,11 @@ export class InfoPanel {
     if (action === 'close') {
       this.hide();
       this.cb.onClearSelection?.();
+    } else if (action === 'toggle-details') {
+      const expanded = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(expanded));
+      btn.textContent = expanded ? 'Hide advanced details' : 'Advanced details';
+      this.el.classList.toggle('details-open', expanded);
     } else if (action === 'target-mode' && this.mode === 'tower' && this.target) {
       this.world.setTargetingMode(this.target, btn.dataset.mode);
       this.renderTower(this.target);

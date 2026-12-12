@@ -157,6 +157,11 @@ class FootholdApp {
         this.persistSave();
         this._applySettingsToDom();
       },
+      onReplayTutorial: () => {
+        this.save.settings.tutorials = true;
+        this.persistSave();
+        this._startTutorial(0);
+      },
       onConfigureTurso: async (config) => {
         if (!config.enabled) {
           this.save.settings.tursoEnabled = false;
@@ -254,6 +259,12 @@ class FootholdApp {
     window.addEventListener('pointerdown', unlockOnce);
     window.addEventListener('keydown', unlockOnce);
 
+    getRequiredElement('btn-tutorial-dismiss').addEventListener('click', () => this._dismissTutorial());
+    getRequiredElement('btn-tutorial-next').addEventListener('click', () => {
+      if ((this._tutorialStep ?? 0) >= 2) this._dismissTutorial();
+      else this._startTutorial((this._tutorialStep ?? 0) + 1);
+    });
+
     // Title buttons
     getRequiredElement('btn-play').addEventListener('click', () => {
       this.audio.unlock();
@@ -331,6 +342,25 @@ class FootholdApp {
     }
   }
 
+  _startTutorial(step = 0) {
+    if (this.save.settings.tutorials === false) return;
+    const steps = [
+      ['Place a tower', 'Choose a tower from the palette, preview a tile, then confirm the build. High ground adds range; resource veins favour economy towers.'],
+      ['Read range and terrain', 'Tap a tower to inspect its range, targeting mode and upgrade options. The chevron marks high ground and the diamond marks a resource vein.'],
+      ['Prepare for a wave', 'Read the incoming enemy tags and resistances before calling a wave. Speed, pause and audio controls stay in the top instrument cluster.'],
+    ];
+    this._tutorialStep = Math.max(0, Math.min(step, steps.length - 1));
+    const card = getRequiredElement('tutorial-card');
+    getRequiredElement('tutorial-step').textContent = `${this._tutorialStep + 1} / ${steps.length}`;
+    getRequiredElement('tutorial-title').textContent = steps[this._tutorialStep][0];
+    getRequiredElement('tutorial-copy').textContent = steps[this._tutorialStep][1];
+    card.classList.remove('hidden');
+  }
+
+  _dismissTutorial() {
+    getRequiredElement('tutorial-card').classList.add('hidden');
+  }
+
   showScreen(name) {
     if (this.currentScreen === 'orbit') this.orbitView?.hide();
     if (this.currentScreen === 'planet') this.planetView?.hide();
@@ -377,14 +407,64 @@ class FootholdApp {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle orbital rings
-    ctx.strokeStyle = 'rgba(155, 229, 100, 0.1)';
-    ctx.lineWidth = 1.2;
-    for (let i = 1; i <= 4; i++) {
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.5, Math.min(w, h) * 0.18 * i, 0, Math.PI * 2);
-      ctx.stroke();
+    // Kepler-style atmospheric foreground: stars, planet rim, orbital debris and Meridian.
+    const rng = ((Math.floor(w) * 73856093) ^ (Math.floor(h) * 19349663)) >>> 0;
+    let seed = rng || 1;
+    const next = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 90; i++) {
+      const sx = next() * w;
+      const sy = next() * h;
+      const sr = next() > 0.92 ? 1.4 : 0.55;
+      ctx.fillStyle = `rgba(234,244,248,${0.25 + next() * 0.55})`;
+      ctx.fillRect(sx, sy, sr, sr);
     }
+
+    const px = w * 0.78;
+    const py = h * 0.30;
+    const pr = Math.min(w, h) * 0.18;
+    const planet = ctx.createRadialGradient(px - pr * 0.35, py - pr * 0.35, pr * 0.08, px, py, pr);
+    planet.addColorStop(0, '#d8f3b0');
+    planet.addColorStop(0.16, '#82b96a');
+    planet.addColorStop(0.58, '#274b3c');
+    planet.addColorStop(1, '#091117');
+    ctx.fillStyle = planet;
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(155,229,100,0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(px, py, pr + 3, Math.PI * 0.95, Math.PI * 1.82);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(w * 0.62, h * 0.56);
+    ctx.rotate(-0.12);
+    ctx.fillStyle = 'rgba(234,244,248,0.92)';
+    ctx.beginPath();
+    ctx.moveTo(-34, 0);
+    ctx.lineTo(-10, -9);
+    ctx.lineTo(34, -3);
+    ctx.lineTo(18, 7);
+    ctx.lineTo(-10, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#38d9f5';
+    ctx.strokeRect(-16, -6, 20, 12);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(56,217,245,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(w * 0.78, h * 0.30, pr * 1.55, pr * 0.48, -0.28, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(234,244,248,0.66)';
+    ctx.font = '10px monospace';
+    ctx.fillText(`MERIDIAN // ORBIT ${String(Math.floor(w)).padStart(4, '0')}`, 18, h - 18);
   }
 
   startSector(launchCfg) {
@@ -569,6 +649,7 @@ class GameSession {
     }
     this.input.attach();
     this.loop.start();
+    this.app._startTutorial(0);
   }
 
   applySettings(settings) {

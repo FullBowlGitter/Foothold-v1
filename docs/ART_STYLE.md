@@ -76,6 +76,17 @@ Tower definitions may provide `visual: { basePalette, material, tiers }`. Enemy 
 
 All visual fields are optional and legacy draw routines remain valid. Runtime tower upgrades persist `visual.tier`, `visual.branchIndex`, `visual.branchKey`, and `visual.upgradeKey`.
 
+## Interface and feedback requirements
+
+- Use chamfered command surfaces, recessed telemetry wells, material highlights and short standard motion timing; flat utility cards are not sufficient for active gameplay controls.
+- Colour is always paired with text, geometry or pattern: active states use a border and telemetry marker, locked states use a pad-lock-like shape or explicit label, and damage uses both shape and damage-type symbols.
+- The HUD is an instrument cluster: integrity and resources remain readable, wave state has a timeline, and speed/pause/audio are consistently reachable.
+- The build palette shows role, cost and a quick capability icon or label; the inspector defaults to compact core stats and upgrade/sell actions, with targeting and telemetry in an expandable section.
+- Placement is an explicit preview-confirm-cancel flow on touch and fast click-build on mouse. Invalid tiles show a reason and coverage/range remain visible.
+- Mobile inspectors may occupy no more than roughly one-third of a phone's viewport. Combat and map controls must remain interactive around the sheet.
+- Contextual field guidance is dismissible and replayable. It explains tower placement, terrain/range and incoming wave threats without blocking the battlefield.
+- Preserve at least 44px touch targets, visible keyboard focus, reduced-motion/static alternatives and the two-times DPR rendering ceiling.
+
 ## Visual acceptance criteria
 
 - Passes a silhouette test at 50% zoom: the tower or enemy remains identifiable without seeing health bars or effects.

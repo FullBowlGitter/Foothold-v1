@@ -52,6 +52,26 @@ button, input, textarea {
   color: inherit;
 }
 
+.command-panel,
+.side-card,
+.info-panel,
+.modal-card {
+  box-shadow: var(--panel-depth);
+}
+
+.tactical-button,
+.btn {
+  clip-path: var(--chamfer);
+}
+
+.holographic-overlay {
+  background:
+    linear-gradient(135deg, var(--panel-highlight), transparent 24%),
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(56, 217, 245, 0.025) 3px 4px),
+    var(--bg-panel);
+  box-shadow: var(--panel-depth);
+}
+
 textarea {
   -webkit-user-select: text;
   user-select: text;
@@ -125,6 +145,58 @@ textarea {
 
 .btn-block {
   width: 100%;
+}
+
+/* Contextual field guide */
+.tutorial-card {
+  position: fixed;
+  right: calc(18px + var(--safe-right));
+  bottom: calc(18px + var(--safe-bottom));
+  z-index: 120;
+  width: min(330px, calc(100vw - 36px));
+  padding: 14px;
+  border: 1px solid var(--cyan);
+  border-radius: 10px;
+  background:
+    linear-gradient(135deg, rgba(56, 217, 245, 0.10), transparent 28%),
+    var(--bg-panel);
+  box-shadow: var(--panel-depth);
+  clip-path: var(--chamfer);
+}
+
+.tutorial-card h2 {
+  margin: 6px 0;
+  font-size: 1.05rem;
+}
+
+.tutorial-card p {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.tutorial-kicker {
+  display: flex;
+  justify-content: space-between;
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+}
+
+.tutorial-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 560px) and (orientation: portrait) {
+  .tutorial-card {
+    right: 12px;
+    bottom: 12px;
+    max-height: 34dvh;
+    overflow-y: auto;
+  }
 }
 
 /* Error screen */

@@ -40,6 +40,7 @@ export class BuildPanel {
       btn.type = 'button';
       btn.className = 'tower-card';
       btn.dataset.towerId = def.id;
+      btn.setAttribute('aria-pressed', 'false');
       btn.title = `${def.name} (${def.cost} CR) — ${def.description}`;
 
       const keySpan = document.createElement('span');
@@ -64,9 +65,22 @@ export class BuildPanel {
 
       const costEl = document.createElement('span');
       costEl.className = 'tower-card-cost';
-      costEl.textContent = `${def.cost}`;
+      costEl.textContent = `${def.cost} CR`;
 
-      btn.append(keySpan, icon, nameEl, costEl);
+      const roleEl = document.createElement('span');
+      roleEl.className = 'tower-card-role';
+      const role = def.attack?.type === 'economy'
+        ? 'ECONOMY'
+        : def.attack?.splashRadius || def.attack?.splash
+          ? 'AREA'
+          : def.stats?.rate >= 2
+            ? 'RAPID'
+            : def.stats?.damage >= 30
+              ? 'HEAVY'
+              : 'RANGED';
+      roleEl.textContent = role;
+
+      btn.append(keySpan, icon, nameEl, roleEl, costEl);
 
       // Tap selects tower; dragging from palette onto map immediately enters drag-placement
       btn.addEventListener('pointerdown', (e) => {
@@ -84,7 +98,9 @@ export class BuildPanel {
 
   syncSelection(activeDefId) {
     for (const [id, btn] of this._cards.entries()) {
-      btn.classList.toggle('selected', id === activeDefId);
+      const selected = id === activeDefId;
+      btn.classList.toggle('selected', selected);
+      btn.setAttribute('aria-pressed', String(selected));
     }
   }
 

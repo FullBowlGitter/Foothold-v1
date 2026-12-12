@@ -104,6 +104,7 @@ export class SettingsModal {
     this.chkReduced = getRequiredElement('set-reduced-motion', HTMLInputElement);
     this.chkLargeText = getRequiredElement('set-large-text', HTMLInputElement);
     this.chkSound = getRequiredElement('set-sound', HTMLInputElement);
+    this.chkTutorials = getRequiredElement('set-tutorials', HTMLInputElement);
     this.chkTurso = getRequiredElement('set-turso-enabled', HTMLInputElement);
     this.txtTursoUrl = getRequiredElement('set-turso-url', HTMLInputElement);
     this.txtTursoToken = getRequiredElement('set-turso-token', HTMLInputElement);
@@ -123,6 +124,12 @@ export class SettingsModal {
     bindSetting(this.chkReduced, 'reducedMotion');
     bindSetting(this.chkLargeText, 'largeText');
     bindSetting(this.chkSound, 'sound');
+    bindSetting(this.chkTutorials, 'tutorials');
+
+    getRequiredElement('btn-replay-tutorial').addEventListener('click', () => {
+      this.close();
+      this.cb.onReplayTutorial?.();
+    });
 
     getRequiredElement('btn-turso-connect').addEventListener('click', async () => {
       this.tursoMsg.textContent = 'Connecting...';
@@ -198,6 +205,7 @@ export class SettingsModal {
     this.chkReduced.checked = Boolean(s.reducedMotion);
     this.chkLargeText.checked = Boolean(s.largeText);
     this.chkSound.checked = Boolean(s.sound);
+    this.chkTutorials.checked = s.tutorials !== false;
     this.chkTurso.checked = Boolean(s.tursoEnabled);
     this.txtTursoUrl.value = s.tursoUrl || '';
     this.txtTursoToken.value = globalThis.sessionStorage?.getItem('foothold.tursoToken') || '';

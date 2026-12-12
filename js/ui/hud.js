@@ -18,6 +18,7 @@ export class HudController {
     this.btnCallWave = getRequiredElement('btn-call-wave', HTMLButtonElement);
     this.elCallWaveText = getRequiredElement('call-wave-text');
     this.elWavePreview = getRequiredElement('wave-preview-icons');
+    this.elWaveTimeline = getRequiredElement('hud-wave-timeline');
     this.btnSpeed = getRequiredElement('btn-speed', HTMLButtonElement);
     this.btnMute = getRequiredElement('btn-mute', HTMLButtonElement);
     this.btnPause = getRequiredElement('btn-pause', HTMLButtonElement);
@@ -94,6 +95,7 @@ export class HudController {
 
   updateDynamic(targetingAbilityId, debugVisible, frameMs) {
     const wm = this.world.waves;
+    this._syncWaveTimeline(wm);
     const canCall = wm.canCallEarly(this.world);
     this.btnCallWave.disabled = !canCall;
 
@@ -142,6 +144,21 @@ export class HudController {
       this.elDebugMetrics.textContent =
         `FPS:${fps} (${frameMs.toFixed(1)}ms) | E:${this.world.enemies.length} T:${this.world.towers.length} P:${this.world.projectiles.active.length}`;
     }
+  }
+
+  _syncWaveTimeline(wm) {
+    const activeIndex = wm.currentWaveIndex;
+    const steps = [];
+    for (let index = 0; index < wm.totalWaves; index++) {
+      const step = document.createElement('span');
+      step.className = 'wave-step';
+      step.textContent = String(index + 1);
+      if (index < activeIndex) step.classList.add('cleared');
+      if (index === activeIndex && wm.state !== 'complete') step.classList.add('current');
+      step.setAttribute('aria-label', `Wave ${index + 1}${index < activeIndex ? ', cleared' : index === activeIndex ? ', active' : ', upcoming'}`);
+      steps.push(step);
+    }
+    this.elWaveTimeline.replaceChildren(...steps);
   }
 
   _syncNextWavePreview(nextWave) {

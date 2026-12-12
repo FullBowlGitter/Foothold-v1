@@ -17,6 +17,17 @@
 </head>
 <body>
   <div id="app">
+    <!-- Contextual onboarding card -->
+    <aside id="tutorial-card" class="tutorial-card hidden" role="dialog" aria-modal="false" aria-live="polite">
+      <div class="tutorial-kicker">FIELD GUIDE <span id="tutorial-step">1 / 3</span></div>
+      <h2 id="tutorial-title">Place a tower</h2>
+      <p id="tutorial-copy">Choose a tower from the palette, preview a tile, then confirm the build.</p>
+      <div class="tutorial-actions">
+        <button id="btn-tutorial-dismiss" class="btn btn-ghost">Dismiss</button>
+        <button id="btn-tutorial-next" class="btn btn-primary">Next</button>
+      </div>
+    </aside>
+
     <!-- Portrait phone orientation prompt -->
     <div id="rotate-overlay" class="overlay-screen hidden" aria-live="polite">
       <div class="rotate-card">
@@ -152,11 +163,14 @@
             <strong id="hud-wave">1/6</strong>
           </div>
         </div>
-        <div class="hud-group hud-wave-ctrl">
-          <button id="btn-call-wave" class="btn btn-accent hud-btn">
-            <span id="call-wave-text">Call Wave</span>
-            <span id="wave-preview-icons" class="wave-preview"></span>
-          </button>
+        <div class="hud-wave-cluster">
+          <div id="hud-wave-timeline" class="hud-wave-timeline" role="group" aria-label="Wave timeline"></div>
+          <div class="hud-group hud-wave-ctrl">
+            <button id="btn-call-wave" class="btn btn-accent hud-btn">
+              <span id="call-wave-text">Call Wave</span>
+              <span id="wave-preview-icons" class="wave-preview"></span>
+            </button>
+          </div>
         </div>
         <div class="hud-group hud-sys-ctrl">
           <button id="btn-speed" class="btn btn-ghost hud-btn" title="Game Speed (F)">1×</button>
@@ -262,6 +276,11 @@
             <span>Audio and ambience</span>
             <input type="checkbox" id="set-sound">
           </label>
+          <label class="setting-row">
+            <span>Contextual field guide</span>
+            <input type="checkbox" id="set-tutorials">
+          </label>
+          <button id="btn-replay-tutorial" class="btn btn-secondary btn-block">Replay Field Guide</button>
         </div>
 
         <div class="settings-section">

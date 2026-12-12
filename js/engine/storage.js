@@ -4,7 +4,7 @@
 import { isSafeContentId } from './content-id.js';
 
 export const SAVE_KEY = 'foothold.save';
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const VALID_DIFFICULTIES = new Set(['settler', 'pioneer', 'veteran']);
 
@@ -45,6 +45,7 @@ function sanitizeSettings(value) {
     reducedMotion: typeof value.reducedMotion === 'boolean' ? value.reducedMotion : defaults.reducedMotion,
     largeText: typeof value.largeText === 'boolean' ? value.largeText : defaults.largeText,
     sound: typeof value.sound === 'boolean' ? value.sound : defaults.sound,
+    tutorials: typeof value.tutorials === 'boolean' ? value.tutorials : defaults.tutorials,
     difficulty: VALID_DIFFICULTIES.has(value.difficulty) ? value.difficulty : defaults.difficulty,
     tursoEnabled: typeof value.tursoEnabled === 'boolean' ? value.tursoEnabled : defaults.tursoEnabled,
     tursoUrl: typeof value.tursoUrl === 'string' ? value.tursoUrl.trim().slice(0, 500) : '',
@@ -66,6 +67,7 @@ export function createDefaultSave() {
       reducedMotion: false,
       largeText: false,
       sound: true,
+      tutorials: true,
       difficulty: 'pioneer',
       tursoEnabled: false,
       tursoUrl: '',
@@ -122,6 +124,19 @@ export const MIGRATIONS = {
       ...raw,
       version: 4,
       updatedAt: finiteTimestamp(raw.updatedAt),
+    };
+  },
+  4(raw) {
+    const base = createDefaultSave();
+    return {
+      ...base,
+      ...raw,
+      version: 5,
+      updatedAt: finiteTimestamp(raw.updatedAt),
+      settings: {
+        ...base.settings,
+        ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}),
+      },
     };
   },
 };

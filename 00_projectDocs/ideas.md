@@ -12,7 +12,7 @@
 
 ## Ready Ideas
 
-- [x] Implement `00_projectDocs/ux_update_001.md` — implemented in commit 83151cf
+- [x] Implement `00_projectDocs/ux_update_001.md` — implemented in commit 12aaba0
 
 ## Implementented Ideas
 

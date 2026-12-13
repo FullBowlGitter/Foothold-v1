@@ -177,6 +177,9 @@
   background: var(--bg-panel);
   border-left: 1px solid var(--border);
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
   position: relative;
   z-index: 15;
@@ -195,7 +198,7 @@
   background: var(--bg-card);
   border: 1.5px solid var(--border);
   cursor: pointer;
-  touch-action: none;
+  touch-action: pan-y;
 }
 
 .tower-card.selected {
@@ -615,10 +618,12 @@
     padding: 8px calc(10px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(10px + var(--safe-left));
     overflow-x: auto;
     overflow-y: hidden;
+    touch-action: pan-x;
   }
   .tower-card {
     min-width: 84px;
     min-height: 76px;
+    touch-action: pan-x;
   }
   .info-panel {
     width: min(400px, calc(100vw - 24px));

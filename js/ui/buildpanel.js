@@ -10,7 +10,7 @@ function worldTileFree(world, x, y) {
     && !world.blockedDynamicTiles.has(`${x},${y}`);
 }
 export class BuildPanel {
-  constructor(world, callbacks) {
+  constructor(world, callbacks, paletteSettings = {}) {
     this.world = world;
     this.cb = callbacks;
     this.elPalette = getRequiredElement('build-palette');
@@ -19,9 +19,11 @@ export class BuildPanel {
     this.btnConfirm = getRequiredElement('btn-confirm-build', HTMLButtonElement);
     this.btnCancel = getRequiredElement('btn-cancel-build', HTMLButtonElement);
 
-    this.towerDefs = (world.sector.towers || [])
+    this._baseTowerDefs = (world.sector.towers || [])
       .map((id) => world.registry.towers.get(id))
       .filter((def) => def && world.isTowerUnlocked(def));
+    this._paletteSettings = paletteSettings;
+    this.towerDefs = [];
 
     this._cards = new Map();
     this._unsubs = [];
@@ -31,8 +33,28 @@ export class BuildPanel {
     this.btnConfirm.addEventListener('click', this._onConfirm);
     this.btnCancel.addEventListener('click', this._onCancel);
 
-    this._renderPalette();
+    this.applyPaletteSettings(paletteSettings);
     this._unsubs.push(world.bus.on('credits:changed', () => this.syncAffordability()));
+    this.syncAffordability();
+  }
+
+  applyPaletteSettings(settings = {}) {
+    this._paletteSettings = settings;
+    const hidden = new Set(Array.isArray(settings.towerPaletteHidden) ? settings.towerPaletteHidden : []);
+    const preferred = Array.isArray(settings.towerPaletteOrder) ? settings.towerPaletteOrder : [];
+    const byId = new Map(this._baseTowerDefs.map((def) => [def.id, def]));
+    const ordered = [];
+
+    for (const id of preferred) {
+      const def = byId.get(id);
+      if (def) ordered.push(def);
+    }
+    for (const def of this._baseTowerDefs) {
+      if (!preferred.includes(def.id)) ordered.push(def);
+    }
+
+    this.towerDefs = ordered.filter((def) => !hidden.has(def.id));
+    this._renderPalette();
     this.syncAffordability();
   }
 
@@ -87,9 +109,25 @@ export class BuildPanel {
 
       btn.append(keySpan, icon, nameEl, roleEl, costEl);
 
-      // Tap selects tower; dragging from palette onto map immediately enters drag-placement
+      // Mouse and pen select immediately (including drag-placement). Touch taps select on click,
+      // while pan-y lets the palette scroll instead of beginning placement on a swipe.
+      let mouseActivated = false;
       btn.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') {
+          mouseActivated = false;
+          return;
+        }
+        mouseActivated = true;
         this.cb.onSelectTowerDef(def, e);
+      });
+      btn.addEventListener('pointercancel', () => {
+        mouseActivated = false;
+      });
+      btn.addEventListener('click', (e) => {
+        if (e.detail === 0 || !mouseActivated) {
+          this.cb.onSelectTowerDef(def);
+        }
+        mouseActivated = false;
       });
 
       this.elPalette.appendChild(btn);

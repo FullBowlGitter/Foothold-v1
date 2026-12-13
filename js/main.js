@@ -246,12 +246,18 @@ class FootholdApp {
   }
 
   _initViews() {
-    this.settingsModal = new SettingsModal(() => this.save, {
+    this.settingsModal = new SettingsModal(this.registry, () => this.save, {
       onUpdateSetting: (key, val) => {
         this.save.settings[key] = val;
         this.persistSave();
         this._applySettingsToDom();
         if (key === 'tutorials' && val === false) this._dismissTutorial();
+      },
+      onUpdateTowerPalette: (order, hidden) => {
+        this.save.settings.towerPaletteOrder = order;
+        this.save.settings.towerPaletteHidden = hidden;
+        this.persistSave();
+        this._applySettingsToDom();
       },
       onReplayTutorial: () => {
         this.save.settings.tutorials = true;
@@ -678,7 +684,7 @@ class GameSession {
       onSelectTowerDef: (def, pointerEvent) => this._beginPlacingTower(def, pointerEvent),
       onConfirmPlacement: () => this._confirmPlacement(),
       onCancelPlacement: () => this._cancelPlacement(),
-    });
+    }, app.save.settings);
 
     this.infoPanel = new InfoPanel(this.world, {
       onClearSelection: () => {
@@ -776,6 +782,7 @@ class GameSession {
 
   applySettings(settings) {
     this.world.setWaitBetweenWaves(settings.waitBetweenWaves);
+    this.buildPanel.applyPaletteSettings(settings);
     this.renderer.setPreferences({
       colorblind: settings.colorblind,
       reducedMotion: settings.reducedMotion,

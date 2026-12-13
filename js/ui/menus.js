@@ -94,7 +94,8 @@ export class TechTreeView {
 }
 
 export class SettingsModal {
-  constructor(getSave, callbacks) {
+  constructor(registry, getSave, callbacks) {
+    this.registry = registry;
     this.getSave = getSave;
     this.cb = callbacks;
 
@@ -111,6 +112,7 @@ export class SettingsModal {
     this.tursoMsg = getRequiredElement('turso-connection-msg');
     this.txtIo = getRequiredElement('save-io-text', HTMLTextAreaElement);
     this.elMsg = getRequiredElement('save-io-msg');
+    this.elTowerPalette = getRequiredElement('tower-palette-config');
 
     this.closeButton = getRequiredElement('btn-settings-close', HTMLButtonElement);
     this.closeButton.addEventListener('click', () => this.close());
@@ -131,6 +133,11 @@ export class SettingsModal {
     getRequiredElement('btn-replay-tutorial').addEventListener('click', () => {
       this.close();
       this.cb.onReplayTutorial?.();
+    });
+
+    getRequiredElement('btn-reset-tower-palette').addEventListener('click', () => {
+      this.cb.onUpdateTowerPalette?.([], []);
+      this._renderTowerPalette();
     });
 
     getRequiredElement('btn-turso-connect').addEventListener('click', async () => {
@@ -195,6 +202,7 @@ export class SettingsModal {
     this.elMsg.textContent = '';
     this.tursoMsg.textContent = '';
     this._syncInputs();
+    this._renderTowerPalette();
     this.el.classList.remove('hidden');
 
     const parent = this.el.parentElement;
@@ -263,5 +271,81 @@ export class SettingsModal {
     this.chkTurso.checked = Boolean(s.tursoEnabled);
     this.txtTursoUrl.value = s.tursoUrl || '';
     this.txtTursoToken.value = globalThis.sessionStorage?.getItem('foothold.tursoToken') || '';
+    this._renderTowerPalette();
+  }
+
+  _renderTowerPalette() {
+    const s = this.getSave().settings;
+    const preferred = Array.isArray(s.towerPaletteOrder) ? s.towerPaletteOrder : [];
+    const hidden = new Set(Array.isArray(s.towerPaletteHidden) ? s.towerPaletteHidden : []);
+    const byId = new Map((this.registry?.manifest?.towers || []).map((def) => [def.id, def]));
+    const defs = [];
+
+    for (const id of preferred) {
+      const def = byId.get(id);
+      if (def) defs.push(def);
+    }
+    for (const def of byId.values()) {
+      if (!preferred.includes(def.id)) defs.push(def);
+    }
+
+    this.elTowerPalette.innerHTML = '';
+    defs.forEach((def, index) => {
+      const row = document.createElement('div');
+      row.className = 'tower-palette-row';
+      row.dataset.towerId = def.id;
+
+      const label = document.createElement('label');
+      label.className = 'tower-palette-visible';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = !hidden.has(def.id);
+      checkbox.setAttribute('aria-label', `Show ${def.name} in tower palette`);
+      const name = document.createElement('span');
+      name.textContent = def.name;
+      label.append(checkbox, name);
+
+      const actions = document.createElement('div');
+      actions.className = 'tower-palette-actions';
+      const up = document.createElement('button');
+      up.type = 'button';
+      up.className = 'btn btn-ghost tower-palette-order';
+      up.textContent = '↑';
+      up.setAttribute('aria-label', `Move ${def.name} up`);
+      up.disabled = index === 0;
+      const down = document.createElement('button');
+      down.type = 'button';
+      down.className = 'btn btn-ghost tower-palette-order';
+      down.textContent = '↓';
+      down.setAttribute('aria-label', `Move ${def.name} down`);
+      down.disabled = index === defs.length - 1;
+
+      checkbox.addEventListener('change', () => {
+        const nextHidden = new Set(hidden);
+        if (checkbox.checked) nextHidden.delete(def.id);
+        else nextHidden.add(def.id);
+        const nextOrder = defs.map((item) => item.id);
+        this.cb.onUpdateTowerPalette?.(nextOrder, [...nextHidden]);
+        this._renderTowerPalette();
+      });
+
+      up.addEventListener('click', () => {
+        const nextOrder = defs.map((item) => item.id);
+        [nextOrder[index - 1], nextOrder[index]] = [nextOrder[index], nextOrder[index - 1]];
+        this.cb.onUpdateTowerPalette?.(nextOrder, [...hidden]);
+        this._renderTowerPalette();
+      });
+
+      down.addEventListener('click', () => {
+        const nextOrder = defs.map((item) => item.id);
+        [nextOrder[index], nextOrder[index + 1]] = [nextOrder[index + 1], nextOrder[index]];
+        this.cb.onUpdateTowerPalette?.(nextOrder, [...hidden]);
+        this._renderTowerPalette();
+      });
+
+      actions.append(up, down);
+      row.append(label, actions);
+      this.elTowerPalette.appendChild(row);
+    });
   }
 }

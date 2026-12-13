@@ -50,6 +50,12 @@ function sanitizeSettings(value) {
     difficulty: VALID_DIFFICULTIES.has(value.difficulty) ? value.difficulty : defaults.difficulty,
     tursoEnabled: typeof value.tursoEnabled === 'boolean' ? value.tursoEnabled : defaults.tursoEnabled,
     tursoUrl: typeof value.tursoUrl === 'string' ? value.tursoUrl.trim().slice(0, 500) : '',
+    towerPaletteOrder: Array.isArray(value.towerPaletteOrder)
+      ? [...new Set(value.towerPaletteOrder.filter(isSafeContentId))].slice(0, 100)
+      : defaults.towerPaletteOrder,
+    towerPaletteHidden: Array.isArray(value.towerPaletteHidden)
+      ? [...new Set(value.towerPaletteHidden.filter(isSafeContentId))].slice(0, 100)
+      : defaults.towerPaletteHidden,
   };
 }
 
@@ -72,6 +78,8 @@ export function createDefaultSave() {
       difficulty: 'pioneer',
       tursoEnabled: false,
       tursoUrl: '',
+      towerPaletteOrder: [],
+      towerPaletteHidden: [],
     },
   };
 }

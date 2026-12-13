@@ -6,6 +6,7 @@
 /.github/LESSONS_LEARNED.md
 /AGENTS.md
 /LESSONS_LEARNED.md
+.gitignore
 
 # Development dependencies and build output
 node_modules/
@@ -27,10 +28,12 @@ jsconfig.json
 playwright.config.mjs
 
 # Private project planning and audit documents
-00_projectDocs/
+/00_projectDocs/
 /audits/
 
 # Environment and log files
 .env
 *.log
 !important.log
+.gitignore
+00_projectDocs/ideas.md
